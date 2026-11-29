@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import filecmp
 import os
 import shutil
 import subprocess
@@ -109,6 +110,50 @@ class Catalog:
     variables: dict[str, Variable]
 
 
+# Components a warm start took from the saved state although the two start-ups differ
+# (warm_start.csv's saved_over_own) on the projects and platforms tested, each read in SWAT+
+# 62.0.1's source (docs/warm-start.md): a state that starts from a parameter, a value SWAT+
+# recomputes before using it, or memory SWAT+ never sets (which ones show depends on the platform
+# and build, so this part of the list is never complete). unreviewed_merges lists the others,
+# for a person to read on a new project; nothing checks it automatically.
+REVIEWED_MERGES = {
+    "soil_module::soil_physical_properties%st": "a layer's water, started at ffc times its field capacity",
+    "soil_module::soil_profile%sw": "the profile's water, the layers' sum",
+    "output_landscape_module::output_waterbal%sw_init": "the printed balances' soil water at a period's start, set from sw",
+    "soil_module::soil_physical_properties%hk": "swr_percmicro recomputes it from ul, fc and k before each use",
+    "sd_channel_module::channel_rating_curve_parameters%ttime": "the routing step's working rating curves",
+    "sd_channel_module::channel_rating_curve_parameters%flo_rate": "the routing step's working rating curves",
+    "sd_channel_module::channel_rating_curve_parameters%vel": "the routing step's working rating curves",
+    "water_allocation_module::water_transfer_data%ddown_days": "never set by SWAT+: uninitialized memory",
+    "plant_data_module::pl_class": "never set by SWAT+: uninitialized memory",
+    "plant_data_module::plts_bsn": "set only up to the basin's plant count: the rest is uninitialized memory",
+    "water_allocation_module::water_treatment_use_data%lag_days": "never set by SWAT+: uninitialized memory",
+    "soil_module::soilayer%bmix": "declared without a value, set only down to the mixing depth "
+                                  "(docs/upstream-issue-bmix.md): the rest is uninitialized memory",
+    # allocated (0:0) when the project has no such file, and never set: uninitialized memory
+    "hydrograph_module::om_init_name": "allocated (0:0) without the file and never set: uninitialized memory",
+    "water_allocation_module::om_treat_name": "allocated (0:0) without the file and never set: uninitialized memory",
+    "water_allocation_module::om_use_name": "allocated (0:0) without the file and never set: uninitialized memory",
+    "water_allocation_module::om_osrc_name": "allocated (0:0) without the file and never set: uninitialized memory",
+    "constituent_mass_module::constituents%pests": "allocated (0:0) without the file and never set: uninitialized memory",
+}
+
+
+def merge_report(path: str | os.PathLike) -> dict[str, dict[str, int]]:
+    """A warm start's report (warm_start.csv) as {component: {column: count}}."""
+    import csv
+    with open(path, newline="") as f:
+        return {r["name"]: {k: int(v) for k, v in r.items() if k != "name"} for r in csv.DictReader(f)}
+
+
+def unreviewed_merges(path: str | os.PathLike) -> dict[str, int]:
+    """The components a warm start took from the saved state where the two start-ups differ that
+    aren't in REVIEWED_MERGES, with their counts: a state that starts from a parameter, or a
+    parameter SWAT+ changed after its start-up, which keeps the saved run's value."""
+    return {name: r["saved_over_own"] for name, r in merge_report(path).items()
+            if r["saved_over_own"] > 0 and name not in REVIEWED_MERGES}
+
+
 class Exchange:
     """One SWAT+ process in exchange mode.
 
@@ -120,6 +165,7 @@ class Exchange:
                  options: tuple[str, ...] = ()):
         self.run_dir = Path(run_dir)
         self.executable = Path(executable)
+        self.options = tuple(options)
         self.days_done = 0
         self.ended = False
         self.year = 0
@@ -413,6 +459,66 @@ class Exchange:
         x._send("restored")
         x._paused()
         return x
+
+    @classmethod
+    def startup_state(cls, executable, path: str | os.PathLike, options: tuple[str, ...] = ()) -> Path:
+        """The state the run saved in ``path`` had right after its startup, as a saved state folder.
+
+        Made once, by starting SWAT+ on a copy of the saved run folder's input files (the same
+        build, so the same start-up) and saving at its first pause, and kept in ``path/startup``
+        for the next warm start from ``path``. The saved run folder holds the inputs the saving
+        run started from: SWAT+ doesn't write its inputs.
+        """
+        src = Path(path).resolve()
+        out = src / "startup"
+        if (out / "state.bin").exists() and (out / "day").read_text().strip() == "0":
+            return out
+        with tempfile.TemporaryDirectory(prefix="swatplus-startup-", dir=src) as tmp:
+            run = Path(tmp) / "run"
+            shutil.copytree(src / "run", run, ignore=shutil.ignore_patterns("exchange.err", "startup"))
+            x = cls(executable, run, options)
+            try:
+                made = x.save_state(Path(tmp) / "startup")
+            finally:
+                x.stop()
+            try:
+                os.replace(made, out)               # another process may have made it meanwhile
+            except OSError:
+                if not (out / "state.bin").exists():
+                    raise
+        return out
+
+    def warm_start(self, path: str | os.PathLike, startup: str | os.PathLike) -> Path:
+        """Carry on from the state saved in ``path`` with this run's own parameters.
+
+        Only right after startup. ``startup`` is the state the saving run had right after its own
+        startup (``startup_state``). SWAT+ runs forward to the saved day like a load, then merges
+        the three states element by element: a value the saved run changed after its startup
+        comes from the saved state, one it never changed from this run's startup, so this run's
+        parameters and everything SWAT+ derived from them at startup stay (docs/warm-start.md).
+        The saved run's output files come back, those it wrote after its startup; this run's
+        input files stay. Returns the merge's report, ``warm_start.csv`` in the run folder.
+        """
+        if self.days_done != 0 or self.ended:
+            raise ExchangeError("a warm start only right after startup, before the first day has run")
+        src, base = Path(path).resolve(), Path(startup).resolve()
+        report = self.run_dir.resolve() / "warm_start.csv"
+        q = lambda p: '"' + str(p).replace('"', '') + '"'
+        self._send(f"merge {q(src / 'state.bin')} {q(base / 'state.bin')} {q(report)}")
+        self._expect("@restore")
+        for f in (src / "run").rglob("*"):          # the saved run's outputs: what it wrote after startup
+            if not f.is_file() or f.name == "exchange.err":
+                continue
+            rel = f.relative_to(src / "run")
+            b = base / "run" / rel
+            if b.is_file() and filecmp.cmp(f, b, shallow=False):
+                continue
+            dest = self.run_dir / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(f, dest)
+        self._send("restored")
+        self._paused()
+        return report
 
     def finish(self, timeout: float | None = None) -> int:
         """Let SWAT+ run to the end without pausing and complete its outputs."""

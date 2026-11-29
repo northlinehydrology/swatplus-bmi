@@ -246,16 +246,37 @@ class SwatPlusBmi(Bmi):
         """
         return self._x.save_state(path)
 
-    def load_state(self, path: str | os.PathLike) -> None:
+    def load_state(self, path: str | os.PathLike, parameters: str = "saved") -> Path | None:
         """Replace this model's run with the state saved in the folder ``path``.
 
-        The SWAT+ process running now is stopped, the run folder becomes a
-        copy of the saved one, and a new process carries on from the saved
-        day exactly as the saved run would have.
+        With ``parameters="saved"`` (the default) the SWAT+ process running
+        now is stopped, the run folder becomes a copy of the saved one, and a
+        new process carries on from the saved day exactly as the saved run
+        would have, its parameters with it.
+
+        With ``parameters="own"``, a warm start: only right after
+        ``initialize``, and the model keeps the parameters it was initialized
+        with (its run folder's input files and ``[[parameter]]`` changes),
+        taking from the saved state what the saved run changed after its own
+        startup: its storages, plants and every other value SWAT+ updates
+        day by day. Values SWAT+ only sets while it starts up stay this run's.
+        Not stock SWAT+ behavior: a stored value can sit outside what the new
+        parameters allow (soil water above a lowered field capacity, say) and
+        SWAT+ takes it from there. Returns the merge's report (a CSV, one row
+        per SWAT+ variable or component, in the run folder);
+        ``exchange.unreviewed_merges`` lists from it what to read for a new
+        project. See docs/warm-start.md.
         """
+        if parameters == "own":
+            x = self._x
+            base = Exchange.startup_state(x.executable, path, x.options)
+            return x.warm_start(path, base)
+        if parameters != "saved":
+            raise ValueError(f'parameters is "saved" or "own", not {parameters!r}')
         exe, run_dir = self._x.executable, self._x.run_dir
         self._x.stop()
         self._x = Exchange.load_state(exe, path, run_dir)
+        return None
 
     def get_state(self) -> bytes:
         """The model's whole state as bytes (a tar of a save_state folder)."""

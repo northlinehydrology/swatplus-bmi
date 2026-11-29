@@ -109,6 +109,12 @@
       logical :: loading = .false.
       integer :: load_day = 0
       character(len=1024) :: load_path = ""
+      !! a warm start with this run's parameters (merge): the saving run's start-up, this
+      !! run's own start-up (written when the merge is asked for) and the report's path
+      logical :: merging = .false.
+      character(len=1024) :: merge_base = ""
+      character(len=1024) :: merge_own = ""
+      character(len=1024) :: merge_report = ""
 
       !! files closed while they are moved or put back, to be opened again
       type unit_file
@@ -1406,6 +1412,7 @@
       character(len=64) :: word = ""
       character(len=1024) :: name = ""
       character(len=1024) :: path = ""
+      character(len=1024) :: report = ""
       integer :: ios = 0
       integer :: n = 0
       integer :: i = 0
@@ -1528,6 +1535,17 @@
             call reply ("@error load only right after startup, before the first day has run")
           else
             call start_load (trim(path))
+            if (loading) return
+          end if
+
+        case ("merge")
+          read (line, *, iostat=ios) word, path, name, report
+          if (ios /= 0) then
+            call reply ('@error merge needs "<file>" "<start-up file>" "<report>"')
+          else if (at_end .or. days_done > 0) then
+            call reply ("@error merge only right after startup, before the first day has run")
+          else
+            call start_merge (trim(path), trim(name), trim(report))
             if (loading) return
           end if
 
@@ -1964,6 +1982,74 @@
       end subroutine start_load
 
 !!    --------------------------------------------------------------------
+      subroutine start_merge (path, base, report)
+
+!!    merge "<file>" "<start-up file>" "<report>", right after startup: a
+!!    warm start that keeps this run's parameters (docs/warm-start.md).
+!!    <file> is a saved state, <start-up file> the state its run saved (or
+!!    would have saved) right after its own startup, from the same inputs.
+!!    Writes this run's start-up state next to the report, then runs forward
+!!    like a load; at the saved day, load_now merges the three element by
+!!    element (bmi_state_module, swx_state_merge) and writes the report.
+
+      use bmi_state_module, only : swx_state_save, swx_state_digest
+
+      character(len=*), intent(in) :: path
+      character(len=*), intent(in) :: base
+      character(len=*), intent(in) :: report
+      character(len=16) :: magic = ""
+      character(len=16) :: digest = ""
+      integer :: u = 0
+      integer :: ios = 0
+      integer :: day = -1
+
+      open (newunit=u, file=path, access="stream", form="unformatted", action="read",           &
+            status="old", iostat=ios)
+      if (ios /= 0) then
+        call reply ("@error can't read " // path)
+        return
+      end if
+      read (u, iostat=ios) magic
+      close (u)
+      if (ios /= 0 .or. magic /= state_magic) then
+        call reply ("@error a merge needs a state saved by this release (" // trim(state_magic) // "): " // path)
+        return
+      end if
+      open (newunit=u, file=base, access="stream", form="unformatted", action="read",           &
+            status="old", iostat=ios)
+      if (ios /= 0) then
+        call reply ("@error can't read " // base)
+        return
+      end if
+      read (u, iostat=ios) magic, digest, day
+      close (u)
+      if (ios /= 0 .or. magic /= state_magic .or. digest /= swx_state_digest) then
+        call reply ("@error the start-up state isn't one this build saved: " // base)
+        return
+      else if (day /= 0) then
+        call reply ("@error the start-up state was saved on day " // itoa(day) // ", not right after startup")
+        return
+      end if
+      call start_load (path)
+      if (.not. loading) return
+      merge_own = trim(report) // ".own"
+      open (newunit=u, file=trim(merge_own), access="stream", form="unformatted", action="write",  &
+            status="replace", iostat=ios)
+      if (ios /= 0) then
+        loading = .false.
+        call reply ("@error can't write " // trim(merge_own))
+        return
+      end if
+      call swx_state_save (u)
+      close (u)
+      merging = .true.
+      merge_base = base
+      merge_report = report
+
+      return
+      end subroutine start_merge
+
+!!    --------------------------------------------------------------------
       subroutine load_now
 
 !!    at the saved day: reads the saved state over SWAT+'s, with the values
@@ -1971,19 +2057,84 @@
 !!    the saved ones back (@restore, answered with "restored"), and opens
 !!    them again at their ends
 
-      use bmi_state_module, only : swx_state_load
+      use bmi_state_module, only : swx_state_load, swx_state_merge, swx_merge_report
+      use time_module, only : time
 
       character(len=16) :: magic = ""
       character(len=16) :: head = ""                      !! the state's version, from its first line
-      character(len=16) :: digest = ""
       character(len=64) :: word = ""
       integer :: u = 0
-      integer :: n = 0
-      integer :: k = 0
+      integer :: ub = 0
+      integer :: un = 0
       integer :: ios = 0
 
+      if (merging) then
+        !! the start-up's head first, then the saved state's over it: what's set for the next
+        !! day, the day and the open files are the saved run's
+        open (newunit=ub, file=trim(merge_base), access="stream", form="unformatted", action="read",  &
+              status="old")
+        call read_head (ub, magic)
+        open (newunit=un, file=trim(merge_own), access="stream", form="unformatted", action="read",  &
+              status="old")
+      end if
       open (newunit=u, file=trim(load_path), access="stream", form="unformatted", action="read",  &
             status="old")
+      call read_head (u, magic)
+      if (merging) then
+        !! this run's own time.sim has to reach the saved day on the saved date
+        if (paused_line /= "@paused " // itoa(load_day) // " " // itoa(time%yrc) // " " // itoa(time%day)) then
+          call reply ("@error the saved state is " // trim(paused_line(9:)) // " (day, year, day of year); "  &
+                      // "this run reaches day " // itoa(load_day) // " on " // itoa(time%yrc) // " " //       &
+                      itoa(time%day) // ": its time.sim has to start where the saved run's did")
+          error stop 7
+        end if
+        call swx_state_merge (u, ub, un)
+        read (ub) head
+        close (ub)
+        close (un, status="delete")
+        if (head /= state_magic) then
+          call reply ("@error the start-up state ends early: " // trim(merge_base))
+          error stop 7
+        end if
+        call swx_merge_report (trim(merge_report))
+        merging = .false.
+      else
+        call swx_state_load (u)
+      end if
+      head = magic
+      read (u) magic
+      close (u)
+      if (magic /= head) then
+        call reply ("@error the saved state ends early: " // trim(load_path))
+        error stop 7
+      end if
+      loading = .false.
+      run_left = 0
+      run_free = .false.
+
+      call flush_units
+      call close_units ("")
+      call reply ("@restore")
+      read (cmd_unit, *, iostat=ios) word
+      if (ios /= 0 .or. trim(word) /= "restored") error stop 3
+      call reopen_closed
+      call open_saved_units
+
+      return
+      end subroutine load_now
+
+!!    --------------------------------------------------------------------
+      subroutine read_head (u, magic)
+
+!!    a saved state's head: its version, the day, what was set for the next
+!!    day and the open files, up to the module state
+
+      integer, intent(in) :: u
+      character(len=16), intent(out) :: magic
+      character(len=16) :: digest = ""
+      integer :: n = 0
+      integer :: k = 0
+
       read (u) magic, digest, days_done, paused_line
       read (u) n
       if (n /= size(pou_dmd_day)) then
@@ -2084,28 +2235,9 @@
       end if
       read (u) chm_flo, chm_on, chm_day, chm_wait, rcm_flo, rcm_on
       call read_units (u)
-      call swx_state_load (u)
-      head = magic
-      read (u) magic
-      close (u)
-      if (magic /= head) then
-        call reply ("@error the saved state ends early: " // trim(load_path))
-        error stop 7
-      end if
-      loading = .false.
-      run_left = 0
-      run_free = .false.
-
-      call flush_units
-      call close_units ("")
-      call reply ("@restore")
-      read (cmd_unit, *, iostat=ios) word
-      if (ios /= 0 .or. trim(word) /= "restored") error stop 3
-      call reopen_closed
-      call open_saved_units
 
       return
-      end subroutine load_now
+      end subroutine read_head
 
 !!    --------------------------------------------------------------------
       subroutine send_values (name)
