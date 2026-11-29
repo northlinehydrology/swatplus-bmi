@@ -202,7 +202,10 @@ differ between any two processes, and which ones show depends on the build's mem
 `plant_data_module::pl_class` (allocated, never filled), `plts_bsn` (filled only up to the
 basin's plant count), `water_treatment_use_data%lag_days` and `water_transfer_data%ddown_days`
 (declared without a value), `soilayer%bmix` (set only down to the mixing depth,
-docs/upstream-issue-bmix.md), and on Osu_1hru one weather record past the series' end. The merge
+docs/upstream-issue-bmix.md), `om_init_name`, `om_treat_name`, `om_use_name`, `om_osrc_name` and
+`constituents%pests` (allocated `(0:0)` when the project has no such file, and never set; seen on
+Linux), and on Osu_1hru one weather record past the series' end. Each platform and build shows a
+different subset; one not yet listed makes the check warn until it's read and added. The merge
 takes S for them where S differs from B, N where only N differs. Nothing reads them: the
 identity tests compare every output file, on the release build and the bounds-checked one.
 

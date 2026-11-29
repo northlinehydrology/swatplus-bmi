@@ -128,6 +128,12 @@ REVIEWED_MERGES = {
     "water_allocation_module::water_treatment_use_data%lag_days": "never set by SWAT+: uninitialized memory",
     "soil_module::soilayer%bmix": "declared without a value, set only down to the mixing depth "
                                   "(docs/upstream-issue-bmix.md): the rest is uninitialized memory",
+    # allocated (0:0) when the project has no such file, and never set: uninitialized memory
+    "hydrograph_module::om_init_name": "allocated (0:0) without the file and never set: uninitialized memory",
+    "water_allocation_module::om_treat_name": "allocated (0:0) without the file and never set: uninitialized memory",
+    "water_allocation_module::om_use_name": "allocated (0:0) without the file and never set: uninitialized memory",
+    "water_allocation_module::om_osrc_name": "allocated (0:0) without the file and never set: uninitialized memory",
+    "constituent_mass_module::constituents%pests": "allocated (0:0) without the file and never set: uninitialized memory",
 }
 
 
