@@ -190,6 +190,7 @@ Commands, while paused:
 | `branch "<new>" "<old>" "<in>" "<out>"` | `@branched pid` | fork; see Snapshots |
 | `save "<file>" "<run dir>"` | `@ok` | write SWAT+'s module state at this pause, and the values set for the next day, to the file (see Snapshots); refused when an open file couldn't be carried |
 | `load "<file>"` | `@restore`, later `@paused` | right after startup only: run forward to the saved day and load the state; the caller puts back the saved files and sends `restored` |
+| `merge "<file>" "<start-up file>" "<report>"` | `@restore`, later `@paused` | right after startup only: a warm start with this run's parameters ([warm-start.md](warm-start.md)); writes this run's start-up state, runs forward like `load`, merges the saved state with both start-ups element by element and writes the report; the caller puts back the files the saved run wrote after its start-up |
 | `finish` | (process exits 0) | run to the end without pausing and complete the outputs |
 | `stop` | `@bye` | exit now; outputs stay incomplete |
 | `ping` | `@ok` | |
@@ -1134,6 +1135,16 @@ On Osu_1hru, `state.bin` is 1.2 MB.
 The wrapper offers `get_state()` and `set_state(bytes)`, after the CSDMS
 proposal, plus `save_state(path)` and `load_state(path)` as file versions.
 The NGWPC variables could be added on top for ngen.
+
+### A warm start with new parameters (prototype)
+
+A load brings back the saved run's parameters with its storages: SWAT+ keeps both in the same
+arrays. `load_state(path, parameters="own")`, right after `initialize`, keeps this run's: it
+merges the saved state, the saving run's own start-up state and this run's, element by
+element, taking the saved value only where the saved run changed it after starting. With the
+same parameters it is the plain load, every output file. Generated with the serializer
+(`swx_state_merge`); the state file is unchanged. Design, classification, risks and the
+Rappahannock drift test: [warm-start.md](warm-start.md).
 
 ### Process freeze (container-only fallback)
 

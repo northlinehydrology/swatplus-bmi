@@ -3,6 +3,20 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
+## Unreleased
+
+- A warm start with new parameters, a prototype (docs/warm-start.md): `load_state(path,
+  parameters="own")` right after `initialize` keeps the model's own parameters and takes from the
+  saved state what the saved run changed after its startup (its storages, plants, routing state),
+  merging the saved state, the saving run's start-up and this run's start-up element by element.
+  Everything SWAT+ derives from parameters while starting up is SWAT+'s own, from the new inputs.
+  With the same parameters it carries on as the saved run, every output file. **Not stock SWAT+
+  behavior** with new parameters: storages from one parameter set's history meet another's
+  parameters (soil water above a lowered field capacity drains in the next days). It writes a
+  report, `warm_start.csv`, of what came from where. A plain `load_state` is unchanged, and so are
+  the state file's layout and digest.
+- The build hash changes, so an executable built by 0.18 is refused: rebuild.
+
 ## 0.18.0 (2026-11-27)
 
 - An opt-in fix for a confirmed SWAT+ 62.0.1 bug: Muskingum routing (`rte_cha` 1) on a daily step
