@@ -37,7 +37,7 @@ import numpy as np
 from bmipy import Bmi
 
 from .calibration import Change, check_changes, write_changes
-from .exchange import Exchange, ExchangeError, unreviewed_merges
+from .exchange import Exchange, ExchangeError
 
 __all__ = ["SwatPlusBmi"]
 
@@ -263,22 +263,14 @@ class SwatPlusBmi(Bmi):
         Not stock SWAT+ behavior: a stored value can sit outside what the new
         parameters allow (soil water above a lowered field capacity, say) and
         SWAT+ takes it from there. Returns the merge's report (a CSV, one row
-        per SWAT+ variable or component, in the run folder), and warns of
-        any component taken from the saved state where this run's start-up
-        differs that isn't one reviewed (``exchange.REVIEWED_MERGES``). See
-        docs/warm-start.md.
+        per SWAT+ variable or component, in the run folder);
+        ``exchange.unreviewed_merges`` lists from it what to read for a new
+        project. See docs/warm-start.md.
         """
         if parameters == "own":
             x = self._x
             base = Exchange.startup_state(x.executable, path, x.options)
-            report = x.warm_start(path, base)
-            odd = unreviewed_merges(report)
-            if odd:
-                warnings.warn("the warm start took these from the saved state although this run's "
-                              "start-up differs (a state that starts from a parameter, or a parameter "
-                              "SWAT+ changed during the saved run, which keeps the saved run's value; "
-                              f"docs/warm-start.md): {odd}", stacklevel=2)
-            return report
+            return x.warm_start(path, base)
         if parameters != "saved":
             raise ValueError(f'parameters is "saved" or "own", not {parameters!r}')
         exe, run_dir = self._x.executable, self._x.run_dir

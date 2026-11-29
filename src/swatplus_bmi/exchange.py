@@ -110,10 +110,12 @@ class Catalog:
     variables: dict[str, Variable]
 
 
-# Components a warm start may take from the saved state although the two start-ups differ
-# (warm_start.csv's saved_over_own), each read in SWAT+ 62.0.1's source (docs/warm-start.md):
-# a state that starts from a parameter, a value SWAT+ recomputes before using it, or memory
-# SWAT+ never sets. Any other is reported by unreviewed_merges.
+# Components a warm start took from the saved state although the two start-ups differ
+# (warm_start.csv's saved_over_own) on the projects and platforms tested, each read in SWAT+
+# 62.0.1's source (docs/warm-start.md): a state that starts from a parameter, a value SWAT+
+# recomputes before using it, or memory SWAT+ never sets (which ones show depends on the platform
+# and build, so this part of the list is never complete). unreviewed_merges lists the others,
+# for a person to read on a new project; nothing checks it automatically.
 REVIEWED_MERGES = {
     "soil_module::soil_physical_properties%st": "a layer's water, started at ffc times its field capacity",
     "soil_module::soil_profile%sw": "the profile's water, the layers' sum",

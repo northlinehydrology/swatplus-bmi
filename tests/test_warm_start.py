@@ -11,7 +11,6 @@ what SWAT+ derives from them at start-up while the storages stay the saved run's
 
 import os
 import shutil
-import warnings
 from pathlib import Path
 
 import numpy as np
@@ -215,19 +214,29 @@ def test_components_taken_over_new_parameters_are_reported(tmp_path):
     assert unreviewed_merges(rep) == {"hru_module::cn2": 1}
 
 
-def test_warm_starts_in_these_tests_take_nothing_unreviewed(tmp_path):
-    """The new-parameters warm start on Osu_1hru: every component taken from the saved state
-    over this run's start-up is one docs/warm-start.md reviewed, so no warning."""
+# What the three changes (esco, cn2, awc) set and what SWAT+ derives from them while starting
+# up (docs/warm-start.md, "What SWAT+ 62.0.1 holds"). hk is left out: swr_percmicro recomputes it
+# before each use, so the saved run changes it.
+CALIBRATED = ["hru_module::hydrology%esco", "hru_module::cn2", "hru_module::smx", "hru_module::wrt",
+              "soil_module::soil_physical_properties%awc", "soil_module::soil_physical_properties%fc",
+              "soil_module::soil_physical_properties%up", "soil_module::soil_profile%sumfc"]
+
+
+def test_the_new_parameters_and_what_swat_derives_from_them_come_from_this_run(tmp_path):
+    """With new parameters, every element of each changed parameter and of what SWAT+ derives
+    from it at start-up is this run's: none comes from the saved state, and the ones the new
+    parameters moved come from this run's start-up."""
     need(EXCHANGE)
-    base = project("Osu_1hru", "Osu_1hru-wsrev-project")
-    snap = saved_and_continued(config(tmp_path, base, CHANGES, "saved"), 1000, "Osu_1hru-wsrev")
+    base = project("Osu_1hru", "Osu_1hru-wscal-project")
+    snap = saved_and_continued(config(tmp_path, base, CHANGES, "saved"), 1000, "Osu_1hru-wscal")
     n = SwatPlusBmi()
     n.initialize(str(config(tmp_path, base, OTHER, "warm")))
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        rep = n.load_state(snap, parameters="own")
+    rows = report(n.load_state(snap, parameters="own"))
     n.finalize()
-    assert unreviewed_merges(rep) == {}
+    for name in CALIBRATED:
+        assert name in rows, name
+        assert rows[name]["saved"] == 0, (name, rows[name])
+        assert rows[name]["own"] > 0, (name, rows[name])
 
 
 # -- a large project ------------------------------------------------------
