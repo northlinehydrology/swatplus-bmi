@@ -3,7 +3,7 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
-## Unreleased
+## 0.19.0 (2026-11-29)
 
 - A warm start with new parameters, a prototype (docs/warm-start.md): `load_state(path,
   parameters="own")` right after `initialize` keeps the model's own parameters and takes from the
