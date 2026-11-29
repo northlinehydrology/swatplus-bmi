@@ -15,6 +15,9 @@ SWAT+ releases each version supports are in COMPATIBILITY.md.
   parameters (soil water above a lowered field capacity drains in the next days). It writes a
   report, `warm_start.csv`, of what came from where. A plain `load_state` is unchanged, and so are
   the state file's layout and digest.
+- A warm start warns of any component it took from the saved state where the new start-up differs
+  that isn't one reviewed in SWAT+'s source (`exchange.REVIEWED_MERGES`): a parameter SWAT+ changed
+  during the saved run would keep the saved run's value.
 - The build hash changes, so an executable built by 0.18 is refused: rebuild.
 
 ## 0.18.0 (2026-11-27)

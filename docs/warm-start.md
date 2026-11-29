@@ -186,13 +186,25 @@ equalled B and N differed; `saved_over_own`: from S where B and N differ; `shape
 So for the Rappahannock's calibration parameters, no parameter or derived constant the run uses
 comes from the saved run. That's a statement about this project and these parameters: a project
 whose management changes `cn2`, or a parameter SWAT+ re-derives during the run without
-recomputing it first, would show here under `saved_over_own`, and should be read before use.
+recomputing it first, would show under `saved_over_own`.
+
+**The check.** `load_state(path, parameters="own")` warns of any component under
+`saved_over_own` that isn't in `swatplus_bmi.exchange.REVIEWED_MERGES`, the ones read in the
+source and found to be states or values recomputed before use: the soil water (`st`, `sw`, and
+`output_waterbal%sw_init`, the printed balances' soil water at a period's start), `hk`, the
+routing's working rating curves, and the uninitialized memory below. A component it warms of is
+for a person to read: a state that starts from a parameter is fine; a parameter SWAT+ changed
+after its start-up keeps the saved run's value until SWAT+ sets it again.
+`exchange.unreviewed_merges(report)` gives the same list.
 
 **Uninitialized memory.** A few elements SWAT+ never sets hold whatever memory held, so they
-differ between any two processes (`plant_data_module::pl_class`, 262 strings;
-`ddown_days`; on Osu_1hru one weather record past the series' end). The merge takes S for them
-where S differs from B, N where only N differs. Nothing reads them: the identity tests compare
-every output file.
+differ between any two processes, and which ones show depends on the build's memory layout:
+`plant_data_module::pl_class` (allocated, never filled), `plts_bsn` (filled only up to the
+basin's plant count), `water_treatment_use_data%lag_days` and `water_transfer_data%ddown_days`
+(declared without a value), `soilayer%bmix` (set only down to the mixing depth,
+docs/upstream-issue-bmix.md), and on Osu_1hru one weather record past the series' end. The merge
+takes S for them where S differs from B, N where only N differs. Nothing reads them: the
+identity tests compare every output file, on the release build and the bounds-checked one.
 
 ## Tests
 
@@ -208,11 +220,29 @@ every output file.
   down 25% instead of up 25%, `cn2` and `esco` the other way): the field capacities read through
   the BMI equal a fresh run's with the new set, the soil water equals the saved run's, and SWAT+
   carries on from there.
+- **Identity with values set from outside**, as a coupled groundwater model sets them: on
+  Osu_1hru as a forest, layers held below a water table from day 60 (kept until set again,
+  released on day 500), an inflow from below every day and a soil cover every other day, saved on
+  day 300 with the next day's values set. After the warm start the layers are still held, and
+  the same values set from then on give every output file of the saved run.
+- **Identity on the Rappahannock** (`-m full`, with `SWATPLUS_BMI_BIG_PROJECT` set to the project;
+  read only): 33,525 HRUs, 1,183 channels, 238 aquifers, 9 reservoirs, the daily Muskingum fix,
+  `esco` and `awc` changed, 2010-10-01 to 2013-09-30, saved after two years, every channel,
+  aquifer and the basin printed daily (1.2 GB of channel output a run): every output file of the
+  warm start equals the saved run carried on, and the check found nothing unreviewed. 21 minutes
+  on the efficiency cores.
+- **The rebuilt start-up against a real one**: with new parameters, where B matters, a warm start
+  from the start-up the saving run saved on its own day 0 and one from the start-up rebuilt from
+  its run folder give identical output files.
+- **No unreviewed component** in the new-parameters warm start, and none in any of the tests
+  above: they run with the check's warning made an error.
 - A warm start after the first day, or with `parameters` other than `"saved"` or `"own"`, is
-  refused.
+  refused; the check's list is unit-tested on a made-up report.
 
-The plain save/load tests (`tests/test_state.py`, states of 0.13 to 0.17 included) pass on the
-new build; the state file is unchanged.
+All of these pass on the release build and on the bounds-checked build (`-fcheck=bounds`,
+`./build.sh --check`), which stops at any array write out of bounds. The plain save/load tests
+(`tests/test_state.py`, states of 0.13 to 0.17 included), `tests/test_branch.py` and
+`tests/test_faithful.py` pass on the new build; the state file is unchanged.
 
 ### The drift test (Rappahannock)
 
