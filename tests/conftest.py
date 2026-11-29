@@ -20,7 +20,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 TAG = os.environ.get("SWATPLUS_TAG", "62.0.1")
-BIN = ROOT / "bin"
+BIN = Path(os.environ.get("SWATPLUS_BMI_BIN") or ROOT / "bin")    # build.sh writes there too
 EXE = ".exe" if sys.platform == "win32" else ""
 STOCK = BIN / f"swatplus-{TAG}-stock{EXE}"
 EXCHANGE = BIN / f"swatplus-{TAG}-exchange{EXE}"
@@ -28,8 +28,8 @@ CHECK = BIN / f"swatplus-{TAG}-check{EXE}"          # exchange with array bounds
 IN_CI = bool(os.environ.get("CI"))
 RUNS = ROOT / "tests" / "runs"
 
-# files that exist only in exchange runs, or hold the console
-NOT_OUTPUT = {"exchange.log", "exchange.err", "console.txt"}
+# files that exist only in exchange runs (warm_start.csv: a warm start's report), or hold the console
+NOT_OUTPUT = {"exchange.log", "exchange.err", "console.txt", "warm_start.csv"}
 
 # Columns stock SWAT+ prints without ever setting, so they show whatever memory held: a
 # fresh process's zeroed pages when SWAT+ runs alone, older heap contents inside Python.
