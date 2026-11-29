@@ -9,14 +9,20 @@ exactly as the saved run did, every output file. The rest check that new paramet
 what SWAT+ derives from them at start-up while the storages stay the saved run's.
 """
 
-import csv
+import os
+import shutil
+import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
 
-from conftest import EXCHANGE, RUNS, ames_light, differences, fresh, need, project
+from conftest import EXCHANGE, RUNS, ames_light, differences, fresh, made, need, project
 from test_calibration import config, with_cal_parms
+from test_soil_cover import COVER, forest
+from test_water_table import BOTTOM3, GW, HELD, MM_DAY, YEARS
 from swatplus_bmi import ExchangeError, SwatPlusBmi
+from swatplus_bmi.exchange import merge_report as report, unreviewed_merges
 
 ST = "soil_layer_water__depth"
 FC = "soil_layer_water__field_capacity_depth"
@@ -41,11 +47,6 @@ def saved_and_continued(cfg, day, tag):
     m.update_until(m.get_end_time())
     m.finalize()
     return snap
-
-
-def report(path):
-    with open(path, newline="") as f:
-        return {r["name"]: {k: int(v) for k, v in r.items() if k != "name"} for r in csv.DictReader(f)}
 
 
 @pytest.mark.parametrize("day", [0, 365, 1000])
@@ -124,3 +125,151 @@ def test_a_warm_start_with_the_same_parameters_carries_on_as_saved_ames(tmp_path
     n.update_until(n.get_end_time())
     n.finalize()
     assert differences(RUNS / f"{base.name}-saved", RUNS / f"{base.name}-warm") == []
+
+
+# -- values set from outside, as a coupled model sets them ----------------
+
+def coupled_plan(day, m):
+    """What a coupled groundwater model sets each day: layers held below a water table from
+    day 60 (kept until set again; released on day 500), an inflow from below every day, and a
+    soil cover on even days (a set lasting that day)."""
+    if day == 60:
+        m.set_value(HELD, BOTTOM3)
+    if day == 500:
+        m.set_value(HELD, np.zeros(6))
+    m.set_value(GW, np.full(6, 1.0) / MM_DAY)
+    if day % 2 == 0:
+        m.set_value(COVER, np.array([0.3]))
+
+
+def drive(m, plan):
+    while m.get_current_time() < m.get_end_time():
+        plan(int(m.get_current_time()), m)
+        m.update()
+    m.finalize()
+
+
+def test_a_warm_start_with_values_set_from_outside_carries_on_as_saved(tmp_path):
+    """Held layers set before the save stay held after the warm start, and the same values set
+    every day after it give the saved run's outputs."""
+    need(EXCHANGE)
+    day = 300
+    base = project("Osu_1hru", "Osu_1hru-wsset-project", daily=True, years=YEARS, edit=forest)
+    m = SwatPlusBmi()
+    m.initialize(str(config(tmp_path, base, CHANGES, "saved")))
+    while m.get_current_time() < day:
+        coupled_plan(int(m.get_current_time()), m)
+        m.update()
+    coupled_plan(day, m)                                # set for the next day, then saved
+    snap = m.save_state(fresh("Osu_1hru-wsset-snap"))
+    m.update()
+    drive(m, coupled_plan)
+
+    n = SwatPlusBmi()
+    n.initialize(str(config(tmp_path, base, CHANGES, "warm")))
+    n.load_state(snap, parameters="own")
+    assert np.array_equal(value(n, HELD), BOTTOM3)
+    n.update()                                          # the saved day's values were saved with it
+    drive(n, coupled_plan)
+    assert differences(RUNS / f"{base.name}-saved", RUNS / f"{base.name}-warm") == []
+
+
+# -- the saving run's start-up, rebuilt or saved on its day 0 -------------
+
+def test_the_rebuilt_start_up_gives_the_warm_start_a_real_one_gives(tmp_path):
+    """The warm start rebuilds the saving run's start-up from the saved run folder. With new
+    parameters, where it matters, it gives the same run as the start-up the saving run saved
+    on its own day 0."""
+    need(EXCHANGE)
+    day = 700
+    base = project("Osu_1hru", "Osu_1hru-wsb-project", daily=True)
+    m = SwatPlusBmi()
+    m.initialize(str(config(tmp_path, base, CHANGES, "saved")))
+    real = m.save_state(fresh("Osu_1hru-wsb-day0"))
+    m.update_until(day)
+    snap = m.save_state(fresh("Osu_1hru-wsb-snap"))
+    m.finalize()
+
+    runs = {}
+    for tag in ("rebuilt", "real"):
+        n = SwatPlusBmi()
+        n.initialize(str(config(tmp_path, base, OTHER, tag)))
+        if tag == "rebuilt":
+            n.load_state(snap, parameters="own")
+        else:
+            n._x.warm_start(snap, real)
+        n.update_until(n.get_end_time())
+        n.finalize()
+        runs[tag] = RUNS / f"{base.name}-{tag}"
+    assert differences(runs["rebuilt"], runs["real"]) == []
+
+
+# -- the report's check ---------------------------------------------------
+
+def test_components_taken_over_new_parameters_are_reported(tmp_path):
+    rep = tmp_path / "warm_start.csv"
+    rep.write_text("name,elements,saved,own,saved_over_own,shape_saved,shape_own\n"
+                   "soil_module::soil_physical_properties%st,10,8,0,5,0,0\n"
+                   "hru_module::cn2,4,1,3,1,0,0\n"
+                   "hru_module::smx,4,0,4,0,0,0\n")
+    assert unreviewed_merges(rep) == {"hru_module::cn2": 1}
+
+
+def test_warm_starts_in_these_tests_take_nothing_unreviewed(tmp_path):
+    """The new-parameters warm start on Osu_1hru: every component taken from the saved state
+    over this run's start-up is one docs/warm-start.md reviewed, so no warning."""
+    need(EXCHANGE)
+    base = project("Osu_1hru", "Osu_1hru-wsrev-project")
+    snap = saved_and_continued(config(tmp_path, base, CHANGES, "saved"), 1000, "Osu_1hru-wsrev")
+    n = SwatPlusBmi()
+    n.initialize(str(config(tmp_path, base, OTHER, "warm")))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        rep = n.load_state(snap, parameters="own")
+    n.finalize()
+    assert unreviewed_merges(rep) == {}
+
+
+# -- a large project ------------------------------------------------------
+
+BIG = os.environ.get("SWATPLUS_BMI_BIG_PROJECT")    # a large SWAT+ project, read only
+
+
+@pytest.mark.full
+@pytest.mark.skipif(not BIG, reason="set SWATPLUS_BMI_BIG_PROJECT to a large SWAT+ project")
+def test_a_warm_start_with_the_same_parameters_carries_on_as_saved_big(tmp_path):
+    """A large project (the Rappahannock's 33,525 HRUs and 1,183 channels in docs/warm-start.md),
+    three years from 2010-10-01 with the daily Muskingum fix, saved after two, every channel,
+    aquifer and the basin printed daily: the warm start equals the saved run carried on."""
+    need(EXCHANGE)
+    import datetime as dt
+    from swatplus_bmi.project import set_print
+    src = Path(BIG)
+    base = made(RUNS / "big-ws-project")
+    if base.exists():
+        shutil.rmtree(base)
+    shutil.copytree(src, base, ignore=shutil.ignore_patterns("*.txt", "*.csv", "*.out"))
+    first, last, day = dt.date(2010, 10, 1), dt.date(2013, 9, 30), 731
+    sim = base / "time.sim"
+    rows = sim.read_text().splitlines()
+    f = rows[2].split()
+    f[:4] = [str(first.timetuple().tm_yday), str(first.year), str(last.timetuple().tm_yday), str(last.year)]
+    rows[2] = "".join(f"{v:>10}" for v in f)
+    sim.write_text("\n".join(rows) + "\n")
+    set_print(base, ["channel_sd", "aquifer", "basin_wb", "basin_aqu", "basin_sd_cha"],
+              intervals=["daily"], skip_years=0)
+    changes = [{"name": "esco", "value": 10.0}, {"name": "awc", "value": 10.0}]
+
+    def cfg(tag):
+        p = tmp_path / f"{tag}.toml"
+        p.write_text(f"project = '{base}'\nrun_dir = '{made(RUNS / f'big-ws-{tag}')}'\n"
+                     'routing_fix = "muskingum_daily"\n'
+                     + "".join(f"[[parameter]]\nname = \"{c['name']}\"\nvalue = {c['value']}\n" for c in changes))
+        return p
+    snap = saved_and_continued(cfg("saved"), day, "big-ws")
+    n = SwatPlusBmi()
+    n.initialize(str(cfg("warm")))
+    n.load_state(snap, parameters="own")
+    n.update_until(n.get_end_time())
+    n.finalize()
+    assert differences(RUNS / "big-ws-saved", RUNS / "big-ws-warm") == []

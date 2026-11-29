@@ -110,6 +110,42 @@ class Catalog:
     variables: dict[str, Variable]
 
 
+# Components a warm start may take from the saved state although the two start-ups differ
+# (warm_start.csv's saved_over_own), each read in SWAT+ 62.0.1's source (docs/warm-start.md):
+# a state that starts from a parameter, a value SWAT+ recomputes before using it, or memory
+# SWAT+ never sets. Any other is reported by unreviewed_merges.
+REVIEWED_MERGES = {
+    "soil_module::soil_physical_properties%st": "a layer's water, started at ffc times its field capacity",
+    "soil_module::soil_profile%sw": "the profile's water, the layers' sum",
+    "output_landscape_module::output_waterbal%sw_init": "the printed balances' soil water at a period's start, set from sw",
+    "soil_module::soil_physical_properties%hk": "swr_percmicro recomputes it from ul, fc and k before each use",
+    "sd_channel_module::channel_rating_curve_parameters%ttime": "the routing step's working rating curves",
+    "sd_channel_module::channel_rating_curve_parameters%flo_rate": "the routing step's working rating curves",
+    "sd_channel_module::channel_rating_curve_parameters%vel": "the routing step's working rating curves",
+    "water_allocation_module::water_transfer_data%ddown_days": "never set by SWAT+: uninitialized memory",
+    "plant_data_module::pl_class": "never set by SWAT+: uninitialized memory",
+    "plant_data_module::plts_bsn": "set only up to the basin's plant count: the rest is uninitialized memory",
+    "water_allocation_module::water_treatment_use_data%lag_days": "never set by SWAT+: uninitialized memory",
+    "soil_module::soilayer%bmix": "declared without a value, set only down to the mixing depth "
+                                  "(docs/upstream-issue-bmix.md): the rest is uninitialized memory",
+}
+
+
+def merge_report(path: str | os.PathLike) -> dict[str, dict[str, int]]:
+    """A warm start's report (warm_start.csv) as {component: {column: count}}."""
+    import csv
+    with open(path, newline="") as f:
+        return {r["name"]: {k: int(v) for k, v in r.items() if k != "name"} for r in csv.DictReader(f)}
+
+
+def unreviewed_merges(path: str | os.PathLike) -> dict[str, int]:
+    """The components a warm start took from the saved state where the two start-ups differ that
+    aren't in REVIEWED_MERGES, with their counts: a state that starts from a parameter, or a
+    parameter SWAT+ changed after its start-up, which keeps the saved run's value."""
+    return {name: r["saved_over_own"] for name, r in merge_report(path).items()
+            if r["saved_over_own"] > 0 and name not in REVIEWED_MERGES}
+
+
 class Exchange:
     """One SWAT+ process in exchange mode.
 
