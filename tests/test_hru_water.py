@@ -1,9 +1,11 @@
-"""HRU water: percolation, evapotranspiration, potential ET and soil water (0.6.0).
+"""HRU water: percolation, evapotranspiration, potential ET and soil water (0.6.0); surface
+runoff, lateral flow and snowmelt (0.20.0).
 
 Read-only, one value per HRU on the hru grid, each the day just done: what
-SWAT+ prints in hru_wb_day.txt as perc, et, pet and sw_final. Percolation is
-the water leaving the bottom of the soil profile, what a groundwater model
-takes as recharge cell by cell. Test projects: Osu_1hru (1 HRU, 14 years)
+SWAT+ prints in hru_wb_day.txt as perc, et, pet, sw_final, surq_gen, latq and
+snomlt. Percolation is the water leaving the bottom of the soil profile, what
+a groundwater model takes as recharge cell by cell; runoff, lateral flow and
+snowmelt are what a reach heat balance mixes from the land. Test projects: Osu_1hru (1 HRU, 14 years)
 and Ames_sub1 (12 HRUs, one year, so the grid's order is checked against
 SWAT+'s names).
 """
@@ -17,7 +19,10 @@ from test_reading import daily_table
 PER_DAY = {"soil_water__percolation_rate": ("perc", 86400000.0),
            "land_surface__evapotranspiration_rate": ("et", 86400000.0),
            "land_surface__potential_evapotranspiration_rate": ("pet", 86400000.0),
-           "soil_water__depth": ("sw_final", 1000.0)}            # to SWAT+'s mm
+           "soil_water__depth": ("sw_final", 1000.0),            # to SWAT+'s mm
+           "land_surface_water__runoff_rate": ("surq_gen", 86400000.0),
+           "soil_water__lateral_flow_rate": ("latq", 86400000.0),
+           "snowpack__melt_rate": ("snomlt", 86400000.0)}
 
 
 def read_every_day(name, dest, **kw):
@@ -59,3 +64,16 @@ def test_ames_hru_water_read_is_swats_hru_by_hru():
     check(names, got, wb)
     # the HRUs differ, so a mixed-up order would show
     assert len({tuple(got["soil_water__depth"][:, i].round(3)) for i in range(12)}) > 1
+
+
+def test_new_reads_are_outputs_only():
+    """The three 0.20.0 reads are outputs: SWAT+'s own runoff, lateral flow and melt, never set."""
+    need(EXCHANGE)
+    m = SwatPlusBmi()
+    m.initialize(str(project("Osu_1hru", "Osu_1hru-hru-outputs-only", daily=True, years=(1990, 1990))))
+    try:
+        for v in ("land_surface_water__runoff_rate", "soil_water__lateral_flow_rate", "snowpack__melt_rate"):
+            assert v in m.get_output_var_names() and v not in m.get_input_var_names()
+            assert m.get_var_units(v) == "m s-1"
+    finally:
+        m.finalize()

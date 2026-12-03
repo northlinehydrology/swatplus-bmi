@@ -22,7 +22,7 @@ against unpatched SWAT+ on the projects listed in [COMPATIBILITY.md](COMPATIBILI
 paused run can also be saved and loaded, or branched in memory, so a warm-up is run once and
 every scenario starts from the same state.
 
-**Status:** working for SWAT+ 62.0.1; release 0.14.0 ([PyPI](https://pypi.org/project/swatplus-bmi/), [Zenodo](https://doi.org/10.5281/zenodo.23963201)). Tested on the two example projects that
+**Status:** working for SWAT+ 62.0.1; release 0.20.0 ([PyPI](https://pypi.org/project/swatplus-bmi/), [Zenodo](https://doi.org/10.5281/zenodo.23963201)). Tested on the two example projects that
 ship with SWAT+ (below) and a 2,371-HRU study build. See [COMPATIBILITY.md](COMPATIBILITY.md) and the design note,
 [docs/design.md](docs/design.md).
 
@@ -259,6 +259,13 @@ n.load_state("states/warm")                 # carries on from day 1095, as the s
 state = n.get_state()                       # the same as bytes; set_state(state) restores it
 ```
 
+A load brings back the saved run's parameters with its storages. To start a run with new parameters
+from a warm-up, `load_state(path, parameters="own")` right after `initialize` keeps this run's
+parameters and takes from the saved state only what the saved run changed after its start-up (a
+prototype, 0.19.0; not stock SWAT+ behavior: storages from one parameter set meet another's). It
+writes `warm_start.csv`, saying where each value came from. See
+[docs/warm-start.md](docs/warm-start.md).
+
 ### Turning on SWAT+'s own output
 
 ```python
@@ -474,6 +481,9 @@ objects in a project are left out. Landscape units and the basin (for the
 | `soil_water__percolation_rate` | HRUs | no | m s-1 | `perc` in `hru_wb_day.txt`: water leaving the bottom of the soil profile, recharge HRU by HRU |
 | `land_surface__evapotranspiration_rate` | HRUs | no | m s-1 | `et` |
 | `land_surface__potential_evapotranspiration_rate` | HRUs | no | m s-1 | `pet` |
+| `land_surface_water__runoff_rate` | HRUs | no | m s-1 | `surq_gen` in `hru_wb_day.txt`: the day's surface runoff generated on the HRU |
+| `soil_water__lateral_flow_rate` | HRUs | no | m s-1 | `latq`: lateral flow out of the soil profile |
+| `snowpack__melt_rate` | HRUs | no | m s-1 | `snomlt`: the day's snowmelt, water equivalent |
 | `soil_water__depth` | HRUs | no | m | `sw_final`: the profile's water above the wilting point |
 | `land_irrigation_water__volume_flow_rate` | HRUs | no | m3 s-1 | the day's irrigation on the HRU, from any source: `irr` in `hru_wb_day.txt` (what reached the soil) and its runoff, times the area |
 | `land_irrigation_water__withdrawal_volume_flow_rate` | HRUs | no | m3 s-1 | what the HRU's `irrigate` actions and paddy irrigation (`irrp`) took from SWAT+'s channels and reservoirs, before the application's loss |
