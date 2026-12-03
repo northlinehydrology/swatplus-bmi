@@ -232,7 +232,7 @@
       !! every column of the daily output records (exch_start). var_fam is 0 for a water
       !! variable, the chemistry family, or gen_fam for an output column (var_sp its number)
       integer, parameter :: gen_fam = 9
-      integer, parameter :: nbase = 60
+      integer, parameter :: nbase = 63
       character(len=64), dimension(nbase), parameter :: base_name = [character(len=64) ::     &
             "channel_water__volume_outflow_rate",                           &
             "channel_water__volume",                                        &
@@ -293,7 +293,10 @@
             "land_surface_residue__mass-per-area_density",                  &
             "soil_layer__saturated_zone_flag",                              &
             "land_surface_water__saturation_excess_runoff_rate",            &
-            "soil_water__groundwater_inflow_not_taken_rate"]
+            "soil_water__groundwater_inflow_not_taken_rate",                &
+            "land_surface_water__runoff_rate",                              &
+            "soil_water__lateral_flow_rate",                                &
+            "snowpack__melt_rate"]
       character(len=8), dimension(nbase), parameter :: base_grid = [character(len=8) ::      &
             "cha", "cha", "cha", "aqu", "aqu", "aqu", "aqu", "rec", "pou", "pou",    &
             "cha", "cha", "hly", "hru", "hru", "hru", "hru", "hru",                  &
@@ -301,7 +304,8 @@
             "hly", "hly", "hly", "hly", "hly", "hly", "hly", "hly", "hly", "hru", "hru", "hru", &
             "res", "res", "res", "res", "res", "res", "res", "res",                  &
             "cha", "res", "hru", "hru", "hru", "hru", "hru",                         &
-            "hru", "hru", "hru", "hru", "hly", "hru", "hru"]
+            "hru", "hru", "hru", "hru", "hly", "hru", "hru",                         &
+            "hru", "hru", "hru"]
       character(len=8), dimension(nbase), parameter :: base_units = [character(len=8) ::     &
             "m3 s-1", "m3", "m3 s-1", "m3", "m", "m3 s-1", "m s-1", "m3 s-1", "m3 s-1", "m3 s-1", &
             "m", "m3 s-1", "degC", "m", "m s-1", "m s-1", "m s-1", "m",                  &
@@ -309,7 +313,8 @@
             "m", "m", "m", "m", "m", "m", "m s-1", "kg s-1", "kg s-1", "kg s-1", "kg s-1",      &
             "m3 s-1", "m3", "m2", "m3 s-1", "m3 s-1", "m3 s-1", "m3 s-1", "m3 s-1", "m3 s-1",   &
             "m3 s-1", "m3 s-1", "m3 s-1", "m3 s-1", "m3 s-1", "kg s-1", "kg s-1",               &
-            "kg m-2", "kg m-2", "kg m-2", "kg m-2", "1", "m s-1", "m s-1"]
+            "kg m-2", "kg m-2", "kg m-2", "kg m-2", "1", "m s-1", "m s-1",               &
+            "m s-1", "m s-1", "m s-1"]
       character(len=3), dimension(nbase), parameter :: base_role = [character(len=3) ::      &
             "out", "out", "out", "out", "out", "out", "out", "in", "in", "out",  &
             "out", "in", "in", "out", "out", "out", "out", "out",                    &
@@ -317,7 +322,8 @@
             "out", "out", "out", "out", "out", "out", "out", "in", "in", "out", "out", "out",   &
             "out", "out", "out", "out", "out", "out", "out", "in",                   &
             "out", "out", "out", "in", "in", "in", "in",                             &
-            "in", "out", "out", "out", "in", "out", "out"]
+            "in", "out", "out", "out", "in", "out", "out",                           &
+            "out", "out", "out"]
       !! chemistry families: <prefix><species><suffix>
       integer, parameter :: fam_conc = 1, fam_exch = 2, fam_rchg = 3, fam_load = 4
       character(len=24), dimension(4), parameter :: fam_prefix = [character(len=24) ::      &
@@ -2436,6 +2442,31 @@
         do i = 1, sp_ob%hru
           iob = sp_ob1%hru + i - 1
           val(i) = hwb_d(ob(iob)%num)%pet / 86400000.d0    !mm/day -> m/s
+        end do
+
+      case ("land_surface_water__runoff_rate")
+        !! the day's surface runoff generated on the HRU (qday, surq_gen): what hru_control
+        !! sends to its outflow objects, before any routing unit or channel
+        allocate (val(sp_ob%hru), source = 0.d0)
+        do i = 1, sp_ob%hru
+          iob = sp_ob1%hru + i - 1
+          val(i) = hwb_d(ob(iob)%num)%surq_gen / 86400000.d0 !mm/day -> m/s
+        end do
+
+      case ("soil_water__lateral_flow_rate")
+        !! the day's lateral flow out of the soil profile (latq)
+        allocate (val(sp_ob%hru), source = 0.d0)
+        do i = 1, sp_ob%hru
+          iob = sp_ob1%hru + i - 1
+          val(i) = hwb_d(ob(iob)%num)%latq / 86400000.d0   !mm/day -> m/s
+        end do
+
+      case ("snowpack__melt_rate")
+        !! the day's snowmelt (snomlt), water equivalent
+        allocate (val(sp_ob%hru), source = 0.d0)
+        do i = 1, sp_ob%hru
+          iob = sp_ob1%hru + i - 1
+          val(i) = hwb_d(ob(iob)%num)%snomlt / 86400000.d0 !mm/day -> m/s
         end do
 
       case ("soil_water__depth")

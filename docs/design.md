@@ -231,6 +231,9 @@ names follow the channel ones. CSDMS lists no aquifer or withdrawal names.
 | `soil_water__percolation_rate` | hru | out | m s-1 | `hwb_d(j)%perc` (`sepbtm`, mm/day) | water leaving the bottom of the soil profile on the day, `perc` in `hru_wb_day.txt`; what a groundwater model takes as recharge HRU by HRU |
 | `land_surface__evapotranspiration_rate` | hru | out | m s-1 | `hwb_d(j)%et` (mm/day) | actual ET, `et`, with ponded water's evaporation |
 | `land_surface__potential_evapotranspiration_rate` | hru | out | m s-1 | `hwb_d(j)%pet` (mm/day) | `pet` |
+| `land_surface_water__runoff_rate` | hru | out | m s-1 | `hwb_d(j)%surq_gen` (`qday`, mm/day) | the day's surface runoff generated on the HRU, `surq_gen` in `hru_wb_day.txt`, saturation excess and irrigation runoff included; what `hru_control` sends on, before routing units and channels |
+| `soil_water__lateral_flow_rate` | hru | out | m s-1 | `hwb_d(j)%latq` (`latq(j)`, mm/day) | the day's lateral flow out of the soil profile, `latq` |
+| `snowpack__melt_rate` | hru | out | m s-1 | `hwb_d(j)%snomlt` (mm/day) | the day's snowmelt, water equivalent, `snomlt`; part of the water the soil takes in, not a flow of its own out of the HRU |
 | `soil_water__depth` | hru | out | m | `soil(j)%sw` (mm) | the profile's water above the wilting point at the end of the day, `sw_final` |
 | `land_irrigation_water__volume_flow_rate` | hru | out | m3 s-1 | `irrig(j)%applied + irrig(j)%runoff` (mm) x 10 x area (ha), kept at the end of the day (`exch_record`) | the day's irrigation from any source, as SWAT+'s water balance takes it in (HRU irrigation) |
 | `land_irrigation_water__withdrawal_volume_flow_rate` | hru | out | m3 s-1 | `irrig(j)%water%flo` (m3) after each `irrigate` action, and each paddy `irrp` day, that takes from a channel or reservoir, added up (`exch_irr_take`) | what the HRU's irrigation took from SWAT+'s channels and reservoirs the day just done, before the application's loss (HRU irrigation) |

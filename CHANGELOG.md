@@ -3,6 +3,16 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
+## 0.20.0 (unreleased)
+
+- Three read-only HRU outputs from SWAT+'s daily HRU water balance (`hwb_d`), beside percolation
+  and ET, in m s-1: `land_surface_water__runoff_rate` (`surq_gen`), `soil_water__lateral_flow_rate`
+  (`latq`) and `snowpack__melt_rate` (`snomlt`), each the day just done, what `hru_wb_day.txt`
+  prints. They are the land's terms a reach heat balance mixes, read in memory instead of from
+  `lsunit_wb_day.txt` (Basin Ledger's stream temperature during the run). Outputs only: SWAT+
+  runs as before.
+- The build hash changes, so an executable built by 0.19 is refused: rebuild.
+
 ## 0.19.0 (2026-11-29)
 
 - A warm start with new parameters, a prototype (docs/warm-start.md): `load_state(path,
