@@ -3,7 +3,7 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
-## 0.20.0 (unreleased)
+## 0.20.0 (2026-12-03)
 
 - Three read-only HRU outputs from SWAT+'s daily HRU water balance (`hwb_d`), beside percolation
   and ET, in m s-1: `land_surface_water__runoff_rate` (`surq_gen`), `soil_water__lateral_flow_rate`
