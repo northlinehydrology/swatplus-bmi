@@ -22,7 +22,7 @@ against unpatched SWAT+ on the projects listed in [COMPATIBILITY.md](COMPATIBILI
 paused run can also be saved and loaded, or branched in memory, so a warm-up is run once and
 every scenario starts from the same state.
 
-**Status:** working for SWAT+ 62.0.1; release 0.14.0 ([PyPI](https://pypi.org/project/swatplus-bmi/), [Zenodo](https://doi.org/10.5281/zenodo.23963201)). Tested on the two example projects that
+**Status:** working for SWAT+ 62.0.1; release 0.20.0 ([PyPI](https://pypi.org/project/swatplus-bmi/), [Zenodo](https://doi.org/10.5281/zenodo.23963201)). Tested on the two example projects that
 ship with SWAT+ (below) and a 2,371-HRU study build. See [COMPATIBILITY.md](COMPATIBILITY.md) and the design note,
 [docs/design.md](docs/design.md).
 
@@ -258,6 +258,13 @@ n.initialize("runs/scenario-c.toml")
 n.load_state("states/warm")                 # carries on from day 1095, as the saved run would
 state = n.get_state()                       # the same as bytes; set_state(state) restores it
 ```
+
+A load brings back the saved run's parameters with its storages. To start a run with new parameters
+from a warm-up, `load_state(path, parameters="own")` right after `initialize` keeps this run's
+parameters and takes from the saved state only what the saved run changed after its start-up (a
+prototype, 0.19.0; not stock SWAT+ behavior: storages from one parameter set meet another's). It
+writes `warm_start.csv`, saying where each value came from. See
+[docs/warm-start.md](docs/warm-start.md).
 
 ### Turning on SWAT+'s own output
 
