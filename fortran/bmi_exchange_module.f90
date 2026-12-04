@@ -2255,7 +2255,7 @@
         end if
         read (u) hly_held, held_lat, sat_day, nt_day
       end if
-      if (magic == state_magic) then
+      if (magic == state_magic .or. magic == state_magic_11) then
         read (u) exch_msk_daily
       else
         !! saved by 0.17 or before: routed as stock (the substeps a daily Muskingum run
