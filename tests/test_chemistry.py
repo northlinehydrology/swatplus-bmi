@@ -78,7 +78,8 @@ def step(run, rule=None, read=()):
 
 
 def test_the_species_are_in_the_catalog():
-    """Without the salt module, nitrate and phosphorus only: four variables each."""
+    """Without the salt module, nitrate and phosphorus only: five variables each (the fifth,
+    the mass an outflow share took, in test_outflow_taken.py)."""
     need(EXCHANGE)
     m = SwatPlusBmi()
     m.initialize(str(osu("chem-catalog")))
@@ -98,7 +99,7 @@ def test_the_species_are_in_the_catalog():
     chem = [v for v in m.get_output_var_names()
             if ("__mass" in v or "_mass_" in v) and not v.startswith(("soil_", "land_irrigation_"))
             and not v.endswith("__mass-per-area_density")]
-    assert len(chem) == 8
+    assert len(chem) == 10
     m.finalize()
 
 

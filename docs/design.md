@@ -226,6 +226,8 @@ names follow the channel ones. CSDMS lists no aquifer or withdrawal names.
 | `soil_water_table__recharge_rate` | aqu | out | m s-1 | `aqu_d(i)%rchrg` (mm/day) | `rchrg` in `aquifer_day.txt`; a CSDMS name; what MODFLOW 6's recharge package takes |
 | `channel_water__depth` | cha | out | m | SWAT+'s rating curve (`rcurv_interp_flo`) at the day's mean outflow, `ch_out_d(i)%flo` | the working rating curve `rcurv` is put back after, so reading changes nothing |
 | `channel_water__groundwater_volume_exchange_rate` | cha | in and out | m3 s-1 | gains into `ob(iob)%trans`; losses from `ht2` after routing, counted in `ch_wat_d(i)%seep` | positive into the channel; reading gives what was exchanged on the day just done |
+| `channel_water__outflow_taken_fraction` | cha | in and out | 1 | that share of `ht2` after routing, before a loss, counted in `ch_wat_d(i)%seep` (`exch_channel`) | 0 to 1, for the next day; reading gives the share taken on the day just done (0 with no outflow) |
+| `channel_water__outflow_taken_volume_rate` | cha | out | m3 s-1 | the share of `ht2%flo` taken (`exch_channel`) | what the share took on the day just done |
 | `soil_layer__temperature` | hly | in and out | degC | `soil(j)%phys(k)%tmp` | a state: setting replaces the day's value right after SWAT+ computes it (Setting states); degrees C, as SWAT+ keeps it, so a value read and set back is exact; layer 2 is `sol_tmp` in `hru_pw_day.txt` |
 | `snowpack__liquid-equivalent_depth` | hru | out | m | `hru(j)%sno_mm` | `sno_final` in `hru_wb_day.txt` |
 | `soil_water__percolation_rate` | hru | out | m s-1 | `hwb_d(j)%perc` (`sepbtm`, mm/day) | water leaving the bottom of the soil profile on the day, `perc` in `hru_wb_day.txt`; what a groundwater model takes as recharge HRU by HRU |
@@ -274,6 +276,7 @@ names follow the channel ones. CSDMS lists no aquifer or withdrawal names.
 | `reservoir_water__seepage_volume_flow_rate` | res | out | m3 s-1 | `res_wat_d(i)%seep` before a set loss | SWAT+'s own seepage, from the bottom's conductivity `k` in `hydrology.res` (or gwflow's); `seep` prints it with a set loss |
 | `reservoir_water__groundwater_volume_exchange_rate` | res | in and out | m3 s-1 | gains into `res(i)%flo` and `ht1`; losses from `res(i)%flo` after SWAT+'s seepage, counted in `res_wat_d(i)%seep` | positive into the reservoir; reading gives what was exchanged on the day just done (The groundwater exchange with reservoirs) |
 | `channel_water_<sp>__mass_concentration` | cha | out | kg m-3 | `obcs(iob)%hd(1)%salt(k)`, `ob(iob)%hd(1)%no3`, `%solp`, over `ob(iob)%hd(1)%flo` | the day's outflow concentration; 0 with no outflow |
+| `channel_water_<sp>__outflow_taken_mass_rate` | cha | out | kg s-1 | the share of `ht2`'s nitrate and P (`exch_channel`) and of `hcs2`'s salt (`exch_channel_cs`) | the mass the outflow share took on the day just done |
 | `channel_water_<sp>__groundwater_mass_exchange_rate` | cha | in and out | kg s-1 | gains: salt into `hcs1` (`exch_channel_in`), nitrate and P into `ob(iob)%trans`; losses: the loss's share of `ht2` and `hcs2` | positive into the channel; set only with a gain; reading gives what was exchanged on the day just done |
 | `aquifer_water_<sp>__recharge_mass_rate` | aqu | out | kg s-1 | `obcs(iob)%hin(1)%salt(k)`, `ob(iob)%hin%no3`, `%solp` | what reaches the aquifer, as `aqu_1d_control` takes it; nitrate is `no3_rchg` × area in `aquifer_day.txt` |
 | `point_source_water_<sp>__mass_flow_rate` | rec | in and out | kg s-1 | `rec_salt(i)%hd_salt(day,yr)%salt(k)`, `recall(i)%hd(day,yr)%no3`, `%solp` | as for the flow: daily recalls inside their records; salt needs a daily record in `salt_recall.rec`; 0 for a diversion |
@@ -359,6 +362,14 @@ computes each day's stream–aquifer exchange.
   SWAT+'s printed balance (inflow + precipitation − evaporation − seepage − outflow − change in
   storage) still closes.
 - **Reading** after the day gives what was exchanged: the gain, less what was taken.
+- **A share of the outflow taken** (`channel_water__outflow_taken_fraction`, 0.21.0) uses the
+  same hook and needs none of its own: in `exch_channel` the share comes off `ht2` first, then a
+  loss set the same day takes from what is left (at most `1 - share` of the outflow), both
+  counted in `ch_wat_d%seep`; in `exch_channel_cs` the same share of `hcs2`'s salt and other
+  constituents goes to their seepage. What was taken is kept apart from the exchange
+  (`chf_day`, `chm_take`), so a caller that couples both a groundwater exchange and a closed
+  depression books each where it goes. With the share 0, `ht2` is scaled by `1 - rto - 0`,
+  bit-identical to before. Saved with the state (`SWXSTATE-12`; an 11 loads with nothing set).
 - **Chemistry with a gain** (`channel_water_<sp>__groundwater_mass_exchange_rate`, set after the
   gain): nitrate and phosphorus go into the transfer hydrograph with the water. Salt can't, because
   SWAT+ 62.0.1 sets the channel's incoming salt load (`hcs1`) again after adding the transfer's

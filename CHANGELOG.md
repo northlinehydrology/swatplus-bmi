@@ -3,6 +3,20 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
+## 0.21.0 (2026-12-04)
+
+- A share of a channel's outflow taken out of the network, for the next day:
+  `channel_water__outflow_taken_fraction` (0 to 1). After routing and water allocation, that share
+  of the day's outflow leaves with the same share of its sediment, nitrate, phosphorus and salt,
+  counted in the channel's seepage so SWAT+'s printed balance closes; a groundwater loss set the
+  same day comes from what is left. Read after the day: `channel_water__outflow_taken_volume_rate`
+  and `channel_water_<sp>__outflow_taken_mass_rate`. For a closed depression whose inflow
+  recharges a groundwater model where it lies (Basin Ledger's kettles). Opt in: with nothing set,
+  or 0 set every day, SWAT+ runs as stock. No new hook in SWAT+; it uses the loss's.
+- Saved states are `SWXSTATE-12`, carrying what was set and taken; 0.18-0.20's `SWXSTATE-11`
+  load with nothing set. A warm start (`merge`) needs a state saved by this release.
+- The build hash changes, so an executable built by 0.20 is refused: rebuild.
+
 ## 0.20.0 (2026-12-03)
 
 - Three read-only HRU outputs from SWAT+'s daily HRU water balance (`hwb_d`), beside percolation

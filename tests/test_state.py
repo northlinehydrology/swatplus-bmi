@@ -168,10 +168,41 @@ def _after_cover(data, off, nh):
     return off + 4 + nh * (4 + 4 + 4)                        # cov_set, cov_on, cov_day
 
 
+def as_0_20(snap):
+    """Rewrite a saved state as swatplus-bmi 0.18-0.20 wrote it (SWXSTATE-11): the same layout
+    without the outflow share's record (chf_frc, chf_on, chf_day, chm_take), which follows the
+    species' record."""
+    import struct
+    p = snap / "state.bin"
+    data = bytearray(p.read_bytes())
+    assert data[:16] == b"SWXSTATE-12".ljust(16) and data[-16:] == b"SWXSTATE-12".ljust(16)
+    (npou,) = struct.unpack_from("<i", data, 16 + 16 + 4 + 80)
+    off, nh = _after_hru_irrigation(data)
+    off = _after_cover(data, _after_withdrawals(data, off, nh), nh)
+    nl, n = struct.unpack_from("<ii", data, off)
+    off += 8 + 4 * nl + 4 + 8 * nh + 4                       # the water table, exch_msk_daily
+    (nc,) = struct.unpack_from("<i", data, off)
+    off += 4 + 4 * nc                                        # chx_day
+    (nr,) = struct.unpack_from("<i", data, off)
+    off += 4 + 4 * nr * (1 + 1 + 6)                          # rsx_flo, rsx_on, rsv_day
+    (nrec,) = struct.unpack_from("<i", data, off)
+    off += 4 + 8 * nrec + 8 * npou + 8 * nc                  # rec_flo(_on), dmd_flo(_on), chx_flo, chx_on
+    (nl2,) = struct.unpack_from("<i", data, off)
+    assert nl2 == nl
+    off += 4 + 44 * nl                                       # the soil layers' sets and day
+    (nsp,) = struct.unpack_from("<i", data, off)
+    off += 4 + 12 * nsp * nc + 4 * max(nsp - 2, 1) * nc + 8 * nsp * nrec   # chm_*, rcm_*
+    assert struct.unpack_from("<i", data, off)[0] == nc      # the outflow share's record
+    del data[off:off + 4 + 4 * nc * (3 + nsp)]
+    data[:16] = data[-16:] = b"SWXSTATE-11".ljust(16)
+    p.write_bytes(bytes(data))
+
+
 def as_0_17(snap):
-    """Rewrite a saved state as swatplus-bmi 0.17 wrote it (SWXSTATE-10): the same layout without
+    """Rewrite a saved state as swatplus-bmi 0.17 wrote it (SWXSTATE-10): the 0.20 layout without
     the routing fix option, which follows the water table."""
     import struct
+    as_0_20(snap)
     p = snap / "state.bin"
     data = bytearray(p.read_bytes())
     assert data[:16] == b"SWXSTATE-11".ljust(16) and data[-16:] == b"SWXSTATE-11".ljust(16)
@@ -337,6 +368,32 @@ def test_a_state_saved_by_0_15_loads_with_no_cover_set(tmp_path):
         n.update_until(n.get_end_time())
         n.finalize()
     assert differences(RUNS / "Osu_1hru-st-015-v11", RUNS / "Osu_1hru-st-015-v8") == []
+
+
+def test_a_state_saved_by_0_20_loads_with_nothing_taken(tmp_path):
+    """0.21 adds the outflow share to a saved state (SWXSTATE-12) and changes nothing else in it,
+    so a 0.20 state (SWXSTATE-11) loads with no share set or taken: the run carries on as from the
+    same state saved by 0.21, every output file byte for byte."""
+    import shutil
+    from test_irrigation import from_source
+    need(EXCHANGE)
+    m = SwatPlusBmi()
+    m.initialize(str(project("Osu_1hru", "Osu_1hru-st-020-a", daily=True, edit=from_source())))
+    m.update_until(2000)
+    snap = m.save_state(tmp_path / "v12")
+    m.finalize()
+    old = tmp_path / "v11"
+    shutil.copytree(snap, old)
+    as_0_20(old)
+    for name, state in (("v12", snap), ("v11", old)):
+        n = SwatPlusBmi()
+        n.initialize(str(project("Osu_1hru", f"Osu_1hru-st-020-{name}", daily=True, edit=from_source())))
+        n.load_state(state)
+        assert n.get_current_time() == 2000
+        assert n.get_value("channel_water__outflow_taken_volume_rate", np.empty(1))[0] == 0
+        n.update_until(n.get_end_time())
+        n.finalize()
+    assert differences(RUNS / "Osu_1hru-st-020-v12", RUNS / "Osu_1hru-st-020-v11") == []
 
 
 def test_a_state_saved_by_0_17_loads_routed_as_stock(tmp_path):
