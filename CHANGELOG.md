@@ -3,7 +3,7 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
-## Unreleased (planned 0.21.0)
+## 0.21.0 (2026-12-04)
 
 - A share of a channel's outflow taken out of the network, for the next day:
   `channel_water__outflow_taken_fraction` (0 to 1). After routing and water allocation, that share

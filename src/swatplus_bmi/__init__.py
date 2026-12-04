@@ -4,4 +4,4 @@ from .bmi import SwatPlusBmi
 from .exchange import ExchangeError
 
 __all__ = ["SwatPlusBmi", "ExchangeError"]
-__version__ = "0.20.0"
+__version__ = "0.21.0"
