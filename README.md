@@ -285,6 +285,15 @@ Each day, read `channel_water__depth` for the river stage. Then set
 Read the same variable after the day for what was actually exchanged. Pass that back to the
 groundwater model, so the two balances agree.
 
+Where a channel ends in a closed depression (a kettle, a sinkhole, a playa) and its water should
+soak in there rather than flow on, set `channel_water__outflow_taken_fraction` (0 to 1) for the
+next day. That share of the day's outflow, after routing and water allocation, leaves the network
+with the same share of its sediment, nutrients and salt, counted in the channel's seepage as a
+loss is; the rest flows on. A loss set on the same day comes from what is left. After the day,
+`channel_water__outflow_taken_volume_rate` and `channel_water_<sp>__outflow_taken_mass_rate` give
+what was taken, for the groundwater model's recharge under the depression. 0 every day is stock
+SWAT+; 1 takes it all.
+
 Water goes both ways between the soil and the groundwater model, HRU by HRU:
 - down: `soil_water__percolation_rate` is the water leaving the bottom of each HRU's soil
   profile, the groundwater model's recharge under that HRU;
@@ -463,6 +472,8 @@ objects in a project are left out. Landscape units and the basin (for the
 | `channel_water__volume` | channels | no | m3 | `flo_stor` |
 | `channel_water__depth` | channels | no | m | depth on SWAT+'s rating curve at the day's mean outflow |
 | `channel_water__groundwater_volume_exchange_rate` | channels | yes | m3 s-1 | groundwater exchange, positive into the channel; a loss is counted in `seep` |
+| `channel_water__outflow_taken_fraction` | channels | yes | 1 | the share of the day's outflow taken out of the network (0 to 1), counted in `seep`; read: the share taken the day just done |
+| `channel_water__outflow_taken_volume_rate` | channels | no | m3 s-1 | what the share took, the day just done |
 | `aquifer_water__volume` | aquifers | no | m3 | `stor` in `aquifer_day.txt` (mm × area) |
 | `soil_water_table_surface__depth` (depth to water) | aquifers | no | m | `dep_wt` |
 | `aquifer_water__volume_outflow_rate` | aquifers | no | m3 s-1 | `flo` (return flow) |
@@ -518,6 +529,7 @@ objects in a project are left out. Landscape units and the basin (for the
 | `atmosphere_bottom_air_flow__speed` | wind gages | yes (records ahead) | m s-1 | the `.wnd` record |
 | `channel_water_<sp>__mass_concentration` | channels | no | kg m-3 | the day's outflow mass over outflow volume (0 with no outflow) |
 | `channel_water_<sp>__groundwater_mass_exchange_rate` | channels | with a gain | kg s-1 | mass with the groundwater exchange, positive into the channel; a loss takes the outflow's concentration |
+| `channel_water_<sp>__outflow_taken_mass_rate` | channels | no | kg s-1 | mass the outflow share took, at the outflow's concentration |
 | `aquifer_water_<sp>__recharge_mass_rate` | aquifers | no | kg s-1 | what SWAT+ takes into the aquifer with recharge (`no3_rchg` × area for nitrate) |
 | `point_source_water_<sp>__mass_flow_rate` | recall objects | daily ones, inside their records | kg s-1 | the recall file's load (0 for a diversion) |
 
@@ -618,7 +630,8 @@ BMI 2.0 has no state functions. The wrapper adds `save_state`, `load_state`, `ge
 - **Daily steps only.** SWAT+'s sub-daily options aren't exposed, and the groundwater exchange
   is refused with sub-daily routing.
 - **Only fluxes and listed states can be set:** point source flow and load, water allocation
-  demand, a channel's groundwater exchange and the mass it carries, and soil layer temperature,
+  demand, a channel's groundwater exchange and the mass it carries, a share of a channel's
+  outflow taken out of the network, and soil layer temperature,
   for the next day, and weather records ahead (Weather). Parameters change once, at
   initialize (Parameters). Not storage, land use or soils; those are scenario inputs. Each
   settable state needs its own
