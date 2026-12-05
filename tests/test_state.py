@@ -194,8 +194,8 @@ def _at_outflow_share(data):
 
 def as_0_21(snap):
     """Rewrite a saved state as swatplus-bmi 0.21 wrote it (SWXSTATE-12): the same layout
-    without the record of a point source's other fields (rcf_flo, rcf_on), which follows the
-    outflow share's record."""
+    without the record of a point source's other fields (rcf_flo, rcf_on) and the channels'
+    sediment taken (chs_seep, chs_take), which follow the outflow share's record."""
     import struct
     p = snap / "state.bin"
     data = bytearray(p.read_bytes())
@@ -204,7 +204,9 @@ def as_0_21(snap):
     off += 4 + 4 * nc * (3 + nsp)                            # chf_frc, chf_on, chf_day, chm_take
     nf, n = struct.unpack_from("<ii", data, off)
     assert (nf, n) == (14, nrec)                             # the point source fields' record
-    del data[off:off + 8 + 8 * nf * nrec]
+    end = off + 8 + 8 * nf * nrec
+    assert struct.unpack_from("<i", data, end)[0] == nc      # the channels' sediment taken
+    del data[off:end + 4 + 36 * nc]                         # chs_seep, chs_take, chs_bud
     data[:16] = data[-16:] = b"SWXSTATE-12".ljust(16)
     p.write_bytes(bytes(data))
 

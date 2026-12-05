@@ -95,13 +95,13 @@ def test_the_species_are_in_the_catalog():
             assert name in m.get_output_var_names()
     # the per-species families; the soil's groundwater nitrate and P (test_gw_soil.py), the
     # irrigation's (test_irrigation_applied.py), the plant and residue masses per area
-    # (test_soil_cover.py) and a point source's other fields (test_point_source_loads.py)
-    # are fixed
+    # (test_soil_cover.py), a point source's other fields (test_point_source_loads.py) and a
+    # channel's sediment budget (test_channel_sediment.py) are fixed
     from test_point_source_loads import FIELDS
     chem = [v for v in m.get_output_var_names()
             if ("__mass" in v or "_mass_" in v) and not v.startswith(("soil_", "land_irrigation_"))
             and not v.endswith("__mass-per-area_density")
-            and v not in {load(f) for f in FIELDS}]
+            and v not in {load(f) for f in FIELDS} and not v.startswith("channel_water_sed__")]
     assert len(chem) == 10
     m.finalize()
 

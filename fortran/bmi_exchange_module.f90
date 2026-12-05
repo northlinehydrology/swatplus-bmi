@@ -86,7 +86,7 @@
       public :: exch_on, exch_open, exch_start, exch_pause, exch_apply, exch_record, exch_end,     &
                 exch_channel, exch_channel_in, exch_channel_cs, exch_hru_soil, exch_hru_gwsoil,   &
                 exch_hru_gwsoil_mass, exch_res_in, exch_res, exch_irr_take, exch_hru_irr,   &
-                exch_hru_cover, exch_hru_held, exch_hru_satex, exch_msk_daily
+                exch_hru_cover, exch_hru_held, exch_hru_satex, exch_msk_daily, exch_channel_seep
 
       logical :: exch_on = .false.        !! exchange mode is on
       integer :: cmd_unit = input_unit    !! commands in
@@ -162,6 +162,15 @@
       real, dimension(:), allocatable :: chf_now         !! the day's fraction, taken after routing
       real, dimension(:), allocatable :: chf_day         !! m3 taken, the day just done
       real, dimension(:), allocatable :: chf_rto         !! the fraction of the day's outflow it took
+      !! a channel's sediment the day just done, t, by grid index: what SWAT+'s seepage took
+      !! from its storage (exch_channel_seep, in ch_rtmusk), and what the outflow share (1)
+      !! and a groundwater loss (2) took from its outflow (exch_channel)
+      real, dimension(:), allocatable :: chs_seep
+      real, dimension(:,:), allocatable :: chs_take
+      !! and SWAT+'s own budget for it, t, kept at the end of the day (exch_record), since the
+      !! basin output zeroes ch_sed_bud once it has summed it: 1 in_sed, 2 out_sed, 3 fp_dep,
+      !! 4 ch_dep, 5 bank_ero, 6 bed_ero
+      real, dimension(:,:), allocatable :: chs_bud
       integer, dimension(:), allocatable :: cha_bmi      !! SWAT-deg channel number -> grid index
 
       !! groundwater exchange with reservoirs, m3/day, positive into the reservoir
@@ -268,6 +277,20 @@
       !! an output column or rcf_fam for a point source field (var_sp its number)
       integer, parameter :: gen_fam = 9
       integer, parameter :: rcf_fam = 8                   !! a point source's other fields (rcf_name)
+      !! a channel's sediment budget for the day just done, read-only (values_of); the last is
+      !! the store, in kg, the rest kg s-1
+      integer, parameter :: n_sbud = 10
+      character(len=64), dimension(n_sbud), parameter :: sbud_name = [character(len=64) ::  &
+            "channel_water_sed__inflow_mass_rate",                                         &
+            "channel_water_sed__outflow_mass_rate",                                        &
+            "channel_water_sed__floodplain_deposition_mass_rate",                          &
+            "channel_water_sed__bed_deposition_mass_rate",                                 &
+            "channel_water_sed__bank_erosion_mass_rate",                                   &
+            "channel_water_sed__bed_erosion_mass_rate",                                    &
+            "channel_water_sed__seepage_mass_rate",                                        &
+            "channel_water_sed__outflow_taken_mass_rate",                                  &
+            "channel_water_sed__groundwater_mass_exchange_rate",                           &
+            "channel_water_sed__mass"]
       integer, parameter :: nbase = 65
       character(len=64), dimension(nbase), parameter :: base_name = [character(len=64) ::     &
             "channel_water__volume_outflow_rate",                           &
@@ -542,6 +565,9 @@
       allocate (chf_now(sp_ob%chandeg), source = 0.)
       allocate (chf_day(sp_ob%chandeg), source = 0.)
       allocate (chf_rto(sp_ob%chandeg), source = 0.)
+      allocate (chs_seep(sp_ob%chandeg), source = 0.)
+      allocate (chs_take(2,sp_ob%chandeg), source = 0.)
+      allocate (chs_bud(6,sp_ob%chandeg), source = 0.)
       allocate (cha_bmi(0:max(1, maxval([0, (ob(sp_ob1%chandeg + iv - 1)%num, iv = 1, sp_ob%chandeg)]))), source = 0)
       allocate (rsx_flo(sp_ob%res), source = 0.)
       allocate (rsx_on(sp_ob%res), source = .false.)
@@ -606,7 +632,7 @@
       allocate (rcf_flo(n_rcf, sp_ob%recall), source = 0.)
       allocate (rcf_on(n_rcf, sp_ob%recall), source = .false.)
 
-      nvar = nbase + n_fam * n_sp + n_gen + n_rcf + 1
+      nvar = nbase + n_fam * n_sp + n_gen + n_rcf + 1 + n_sbud
       allocate (var_name(nvar), var_grid(nvar), var_units(nvar), var_role(nvar))
       allocate (var_fam(nvar), source = 0)
       allocate (var_sp(nvar), source = 0)
@@ -650,6 +676,15 @@
       var_grid(iv) = "hru"
       var_units(iv) = "m2"
       var_role(iv) = "out"
+      !! a channel's sediment budget (values_of), last for the same reason
+      do k = 1, n_sbud
+        iv = iv + 1
+        var_name(iv) = sbud_name(k)
+        var_grid(iv) = "cha"
+        var_units(iv) = "kg s-1"
+        if (k == n_sbud) var_units(iv) = "kg"
+        var_role(iv) = "out"
+      end do
 
       call reply ("@hello swatplus-exchange " // itoa(protocol))
       call reply ("@model " // trim(adjustl(prog)))
@@ -759,6 +794,7 @@
       end do
 
       do i = 1, size(chx_flo)
+        chs_seep(i) = 0.                                    !! set again if SWAT+'s seepage takes any (exch_channel_seep)
         chx_gain(i) = 0.
         chx_loss(i) = 0.
         chm_gain(:,i) = 0.
@@ -895,6 +931,8 @@
       chm_day(n_salt + 2,i) = chm_gain(n_salt + 2,i) - rto * ht2%solp
       chm_take(n_salt + 1,i) = frt * ht2%no3
       chm_take(n_salt + 2,i) = frt * ht2%solp
+      chs_take(1,i) = frt * ht2%sed
+      chs_take(2,i) = rto * ht2%sed
       if (rto + frt > 0.) then
         ht2 = (1. - rto - frt) * ht2
         ch_wat_d(ich)%seep = ch_wat_d(ich)%seep + taken + took
@@ -1053,6 +1091,29 @@
 
       return
       end subroutine exch_channel_in
+
+!!    --------------------------------------------------------------------
+      subroutine exch_channel_seep (ich, rto)
+
+!!    called in ch_rtmusk right before SWAT+'s seepage (transmission loss)
+!!    takes the share rto of the channel's storage, with its sediment: records
+!!    that sediment, which SWAT+ doesn't keep, for the channel's sediment
+!!    budget. Changes nothing
+
+      use hydrograph_module, only : ch_stor
+
+      integer, intent(in) :: ich                          !SWAT-deg channel number
+      real, intent(in) :: rto
+      integer :: i = 0
+
+      if (.not. exch_on) return
+      if (ich < lbound(cha_bmi,1) .or. ich > ubound(cha_bmi,1)) return
+      i = cha_bmi(ich)
+      if (i == 0) return
+      chs_seep(i) = rto * ch_stor(ich)%sed                 !t
+
+      return
+      end subroutine exch_channel_seep
 
 !!    --------------------------------------------------------------------
       subroutine exch_channel_cs (ich)
@@ -1448,11 +1509,24 @@
 !!    printed: keeps the day's values that printing zeroes
 
       use water_allocation_module, only : poud_met
-      use hydrograph_module, only : irrig
+      use hydrograph_module, only : irrig, sp_ob1, ob
+      use sd_channel_module, only : ch_sed_bud
 
       integer :: i = 0
+      integer :: k = 0
 
       if (.not. exch_on) return
+
+      !! each channel's sediment budget, which the basin output zeroes once it has summed it
+      do i = 1, size(chs_bud,2)
+        k = ob(sp_ob1%chandeg + i - 1)%num
+        chs_bud(1,i) = ch_sed_bud(k)%in_sed
+        chs_bud(2,i) = ch_sed_bud(k)%out_sed
+        chs_bud(3,i) = ch_sed_bud(k)%fp_dep
+        chs_bud(4,i) = ch_sed_bud(k)%ch_dep
+        chs_bud(5,i) = ch_sed_bud(k)%bank_ero
+        chs_bud(6,i) = ch_sed_bud(k)%bed_ero
+      end do
 
       do i = 1, size(pou_wdr_day)
         pou_dmd_day(i) = poud_met(i)%duty_tot%duty
@@ -1941,6 +2015,7 @@
       write (u) n_sp, chm_flo, chm_on, chm_day, chm_wait, rcm_flo, rcm_on
       write (u) size(chf_frc), chf_frc, chf_on, chf_day, chm_take
       write (u) n_rcf, size(rcf_flo,2), rcf_flo, rcf_on
+      write (u) size(chs_seep), chs_seep, chs_take, chs_bud
       call save_units (u, run_dir)
       call swx_state_save (u)
       write (u) state_magic
@@ -2354,10 +2429,18 @@
           error stop 7
         end if
         read (u) rcf_flo, rcf_on
+        read (u) n
+        if (n /= size(chs_seep)) then
+          call reply ("@error the saved state has a different number of channels")
+          error stop 7
+        end if
+        read (u) chs_seep, chs_take, chs_bud
       else
         !! saved by 0.21 or before, when only a point source's flow, nitrate, P and salt
         !! could be set: none of its other fields is set
         rcf_flo = 0.; rcf_on = .false.
+        !! and before a channel's sediment budget was kept: nothing taken the day saved
+        chs_seep = 0.; chs_take = 0.; chs_bud = 0.
       end if
       call read_units (u)
 
@@ -2415,7 +2498,7 @@
 !!    a variable's values, one per object on its grid; false, after an
 !!    @error, for an unknown variable
 
-      use hydrograph_module, only : sp_ob, sp_ob1, ob, ch_in_d, ch_out_d, ch_stor, res
+      use hydrograph_module, only : sp_ob, sp_ob1, ob, ch_in_d, ch_out_d, ch_stor, fp_stor, res
       use aquifer_module, only : aqu_d
       use maximum_data_module, only : db_mx
       use soil_module, only : soil
@@ -2594,6 +2677,37 @@
         do i = 1, sp_ob%hru
           iob = sp_ob1%hru + i - 1
           val(i) = hwb_d(ob(iob)%num)%latq / 86400000.d0   !mm/day -> m/s
+        end do
+
+      case ("channel_water_sed__inflow_mass_rate", "channel_water_sed__outflow_mass_rate",         &
+            "channel_water_sed__floodplain_deposition_mass_rate",                                 &
+            "channel_water_sed__bed_deposition_mass_rate", "channel_water_sed__bank_erosion_mass_rate", &
+            "channel_water_sed__bed_erosion_mass_rate", "channel_water_sed__seepage_mass_rate",    &
+            "channel_water_sed__outflow_taken_mass_rate",                                          &
+            "channel_water_sed__groundwater_mass_exchange_rate", "channel_water_sed__mass")
+        !! the channel's sediment budget for the day just done, as SWAT+ keeps it (ch_sed_bud,
+        !! sd_chanbud_day.txt, set in sd_channel_control3; kept by exch_record), with what SWAT+'s seepage and the
+        !! wrapper's outflow share and groundwater loss took (chs_seep, chs_take), t/day ->
+        !! kg/s; and the sediment stored in the channel and its floodplain at the end of the
+        !! day, t -> kg
+        allocate (val(sp_ob%chandeg), source = 0.d0)
+        do i = 1, sp_ob%chandeg
+          iob = sp_ob1%chandeg + i - 1
+          k = ob(iob)%num
+          select case (name)
+          case ("channel_water_sed__inflow_mass_rate");                val(i) = chs_bud(1,i)
+          case ("channel_water_sed__outflow_mass_rate");               val(i) = chs_bud(2,i)
+          case ("channel_water_sed__floodplain_deposition_mass_rate"); val(i) = chs_bud(3,i)
+          case ("channel_water_sed__bed_deposition_mass_rate");        val(i) = chs_bud(4,i)
+          case ("channel_water_sed__bank_erosion_mass_rate");          val(i) = chs_bud(5,i)
+          case ("channel_water_sed__bed_erosion_mass_rate");           val(i) = chs_bud(6,i)
+          case ("channel_water_sed__seepage_mass_rate");               val(i) = chs_seep(i)
+          case ("channel_water_sed__outflow_taken_mass_rate");         val(i) = chs_take(1,i)
+          case ("channel_water_sed__groundwater_mass_exchange_rate");  val(i) = - chs_take(2,i)
+          case default;                                                val(i) = ch_stor(k)%sed + fp_stor(k)%sed
+          end select
+          val(i) = val(i) * 1000.d0                          !t -> kg
+          if (name /= "channel_water_sed__mass") val(i) = val(i) / 86400.d0   !kg/day -> kg/s
         end do
 
       case ("land_surface__area")

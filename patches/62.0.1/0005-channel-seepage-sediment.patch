@@ -1,0 +1,26 @@
+swatplus-bmi exchange mode: the sediment SWAT+'s seepage takes from a channel. ch_rtmusk.f90 takes
+the day's transmission loss from the channel's storage with the same share of everything in it
+(ch_stor = (1 - rto) * ch_stor), sediment too, and keeps no record of that sediment, so a
+channel's sediment budget can't be closed from what SWAT+ prints. exch_channel_seep records it
+just before; it reads and changes nothing in SWAT+, and with the exchange mode off returns at
+once. bmi_exchange_module.f90; tests/test_channel_sediment.py.
+
+diff --git a/src/ch_rtmusk.f90 b/src/ch_rtmusk.f90
+--- a/src/ch_rtmusk.f90
++++ b/src/ch_rtmusk.f90
+@@ -14,6 +14,7 @@
+       use channel_module
+       use hydrograph_module !, only : ob, icmd, jrch, isdch, fp_stor, ch_stor, wet
+       use time_module
++      use bmi_exchange_module, only : exch_channel_seep   !! swatplus-bmi: sediment with the seepage
+       use channel_velocity_module
+       use sd_channel_module
+       use climate_module
+@@ -205,6 +206,7 @@
+         trans_loss = Min(trans_loss, ch_stor(jrch)%flo)
+         !! subtract transmission loses from outflow
+         rto = trans_loss / ch_stor(jrch)%flo
++        call exch_channel_seep (jrch, rto)   !! exchange mode: records the sediment the seepage takes
+         ch_stor(jrch) = (1. - rto) * ch_stor(jrch)
+       end if
+       !if gwflow active, seepage computed in gwflow routine
