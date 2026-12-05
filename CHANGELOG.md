@@ -22,7 +22,19 @@ SWAT+ releases each version supports are in COMPATIBILITY.md.
   site's land handed to another model, Basin Ledger), and this follows it. Tested with a land use
   change and an area change scheduled mid-run, including a save before them and a load carrying
   on through them byte for byte.
-- Saved states are `SWXSTATE-13`, carrying the fields set for the next day; 0.21's `SWXSTATE-12`
+- A channel's sediment budget for the day just done, read-only, in kg s-1:
+  `channel_water_sed__inflow_mass_rate`, `__outflow_mass_rate`,
+  `__floodplain_deposition_mass_rate`, `__bed_deposition_mass_rate`, `__bank_erosion_mass_rate`,
+  `__bed_erosion_mass_rate`, `__seepage_mass_rate`, `__outflow_taken_mass_rate`,
+  `__groundwater_mass_exchange_rate`; and `channel_water_sed__mass` (kg), stored in the channel
+  and its floodplain at the end of the day. SWAT+'s `ch_sed_bud` (`sd_chanbud_day.txt`) and
+  storage, with two terms SWAT+ doesn't keep: the sediment its seepage takes from the storage,
+  recorded by a new one-line hook in `ch_rtmusk` (patch 0005, which reads and changes nothing),
+  and what the wrapper's outflow share and groundwater loss took. The budget closes each day; the
+  bed's erosion is reported but SWAT+ 62.0.1 never adds it to the water. For Basin Ledger's
+  channel sediment from SWMM sites.
+- Saved states are `SWXSTATE-13`, carrying the fields set for the next day and the sediment
+  the seepage and the wrapper took the day saved; 0.21's `SWXSTATE-12`
   loads with none set. A warm start (`merge`) needs a state saved by this release.
 - The build hash changes, so an executable built by 0.21 is refused: rebuild.
 

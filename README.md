@@ -474,6 +474,12 @@ objects in a project are left out. Landscape units and the basin (for the
 | `channel_water__groundwater_volume_exchange_rate` | channels | yes | m3 s-1 | groundwater exchange, positive into the channel; a loss is counted in `seep` |
 | `channel_water__outflow_taken_fraction` | channels | yes | 1 | the share of the day's outflow taken out of the network (0 to 1), counted in `seep`; read: the share taken the day just done |
 | `channel_water__outflow_taken_volume_rate` | channels | no | m3 s-1 | what the share took, the day just done |
+| `channel_water_sed__inflow_mass_rate`, `__outflow_mass_rate` | channels | no | kg s-1 | the day's sediment in and out: `in_sed`, `out_sed` in `sd_chanbud_day.txt` (tons) |
+| `channel_water_sed__floodplain_deposition_mass_rate`, `__bed_deposition_mass_rate` | channels | no | kg s-1 | `fp_dep`, `ch_dep` |
+| `channel_water_sed__bank_erosion_mass_rate`, `__bed_erosion_mass_rate` | channels | no | kg s-1 | `bank_ero`, `bed_ero`; the bed's erosion is reported but SWAT+ 62.0.1 never adds it to the water |
+| `channel_water_sed__seepage_mass_rate` | channels | no | kg s-1 | sediment SWAT+'s seepage took from the channel's storage (SWAT+ keeps no record; the exchange build does) |
+| `channel_water_sed__outflow_taken_mass_rate`, `__groundwater_mass_exchange_rate` | channels | no | kg s-1 | sediment the outflow share and a groundwater loss took (the exchange negative) |
+| `channel_water_sed__mass` | channels | no | kg | sediment stored in the channel and its floodplain at the end of the day |
 | `aquifer_water__volume` | aquifers | no | m3 | `stor` in `aquifer_day.txt` (mm × area) |
 | `soil_water_table_surface__depth` (depth to water) | aquifers | no | m | `dep_wt` |
 | `aquifer_water__volume_outflow_rate` | aquifers | no | m3 s-1 | `flo` (return flow) |
@@ -547,6 +553,13 @@ daily record in `salt_recall.rec`.
 day and the rest in kg a day; the variables are all kg s-1 (a tonne a day is 1/86.4 kg s-1).
 The record's temperature isn't one: SWAT+ 62.0.1 reads it but replaces a channel inflow's
 temperature with one from the air, so a set value would reach nothing.
+
+A channel's sediment budget (`channel_water_sed__...`) closes each day to SWAT+'s precision: the
+change in `channel_water_sed__mass` is the inflow plus the bank's erosion, less the floodplain
+and bed deposition, the outflow, the seepage's, and what the outflow share and a groundwater loss
+took. The bed's erosion is reported but isn't in it (SWAT+ 62.0.1 never adds it to the water).
+SWAT+ keeps no record of the seepage's sediment; a one-line hook in `ch_rtmusk` records it
+(docs/design.md, A channel's sediment budget, and Found in SWAT+ 62.0.1, items 31 and 32).
 
 Names follow [CSDMS Standard Names](https://csdms.colorado.edu/wiki/CSDMS_Standard_Names). The
 channel volume and flow names and the recharge name are on the CSDMS list. The others are new,
