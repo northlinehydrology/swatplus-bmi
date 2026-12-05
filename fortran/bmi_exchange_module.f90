@@ -263,8 +263,8 @@
       logical :: exch_msk_daily = .false.
 
       !! the catalog: the water variables, the chemistry variables, one per species, then
-      !! every column of the daily output records, then a point source's other fields
-      !! (exch_start). var_fam is 0 for a water variable, the chemistry family, gen_fam for
+      !! every column of the daily output records, then a point source's other fields, then
+      !! an HRU's area (exch_start). var_fam is 0 for a water variable, the chemistry family, gen_fam for
       !! an output column or rcf_fam for a point source field (var_sp its number)
       integer, parameter :: gen_fam = 9
       integer, parameter :: rcf_fam = 8                   !! a point source's other fields (rcf_name)
@@ -606,7 +606,7 @@
       allocate (rcf_flo(n_rcf, sp_ob%recall), source = 0.)
       allocate (rcf_on(n_rcf, sp_ob%recall), source = .false.)
 
-      nvar = nbase + n_fam * n_sp + n_gen + n_rcf
+      nvar = nbase + n_fam * n_sp + n_gen + n_rcf + 1
       allocate (var_name(nvar), var_grid(nvar), var_units(nvar), var_role(nvar))
       allocate (var_fam(nvar), source = 0)
       allocate (var_sp(nvar), source = 0)
@@ -644,6 +644,12 @@
         var_fam(iv) = rcf_fam
         var_sp(iv) = k
       end do
+      !! each HRU's area now, after any hru_fr_change (values_of), last for the same reason
+      iv = iv + 1
+      var_name(iv) = "land_surface__area"
+      var_grid(iv) = "hru"
+      var_units(iv) = "m2"
+      var_role(iv) = "out"
 
       call reply ("@hello swatplus-exchange " // itoa(protocol))
       call reply ("@model " // trim(adjustl(prog)))
@@ -2588,6 +2594,15 @@
         do i = 1, sp_ob%hru
           iob = sp_ob1%hru + i - 1
           val(i) = hwb_d(ob(iob)%num)%latq / 86400000.d0   !mm/day -> m/s
+        end do
+
+      case ("land_surface__area")
+        !! the HRU's area as SWAT+ holds it now: a decision table's hru_fr_update
+        !! (hru_fr_change) sets new areas during the run
+        allocate (val(sp_ob%hru), source = 0.d0)
+        do i = 1, sp_ob%hru
+          iob = sp_ob1%hru + i - 1
+          val(i) = hru(ob(iob)%num)%area_ha * 10000.d0     !ha -> m2
         end do
 
       case ("snowpack__melt_rate")
