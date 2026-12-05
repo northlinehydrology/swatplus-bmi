@@ -35,6 +35,8 @@ SWAT+ 62.0.1 (tag)  + patches/62.0.1/0001-*.patch  the exchange hooks: thirteen 
                                                         (Found in SWAT+ 62.0.1, item 22)
                     + patches/62.0.1/0004-*.patch  a SWAT+ fix, opt in: daily Muskingum
                                                         routing (item 29; routing_fix)
+                    + patches/62.0.1/0005-*.patch  an exchange hook: the sediment
+                                                        SWAT+'s seepage takes (item 32)
                     + fortran/bmi_exchange_module.f90   the exchange mode
                     + fortran/bmi_fork.c                fork for branching, whole reads and
                                                         writes for arrays (Mac, Linux)
@@ -103,8 +105,9 @@ So, at a pause before day *d*:
 
 With the mode off, nothing changes (the exchange patch; the two fixes to SWAT+,
 `0002-wallo-withdraw-duty.patch` for places of use and `0003-irrigate-channel-tot-stor.patch`
-for irrigation from a channel, apply with the mode off too, and `0004-muskingum-daily-opt-in.patch`
-changes nothing unless a run asks for it: Patches that fix SWAT+). The test suite checks every output file,
+for irrigation from a channel, apply with the mode off too, `0004-muskingum-daily-opt-in.patch`
+changes nothing unless a run asks for it: Patches that fix SWAT+; and `0005-channel-seepage-sediment.patch`
+is one more exchange hook, which records and changes nothing). The test suite checks every output file,
 byte for byte, against the unpatched release, with the mode off, stepped one
 day at a time, read every day, branched, and saved and loaded (What the tests
 prove, below, says on which projects).
@@ -228,6 +231,12 @@ names follow the channel ones. CSDMS lists no aquifer or withdrawal names.
 | `channel_water__groundwater_volume_exchange_rate` | cha | in and out | m3 s-1 | gains into `ob(iob)%trans`; losses from `ht2` after routing, counted in `ch_wat_d(i)%seep` | positive into the channel; reading gives what was exchanged on the day just done |
 | `channel_water__outflow_taken_fraction` | cha | in and out | 1 | that share of `ht2` after routing, before a loss, counted in `ch_wat_d(i)%seep` (`exch_channel`) | 0 to 1, for the next day; reading gives the share taken on the day just done (0 with no outflow) |
 | `channel_water__outflow_taken_volume_rate` | cha | out | m3 s-1 | the share of `ht2%flo` taken (`exch_channel`) | what the share took on the day just done |
+| `channel_water_sed__inflow_mass_rate`, `__outflow_mass_rate` | cha | out | kg s-1 | `ch_sed_bud(i)%in_sed` (`ch_in_d`), `ob(iob)%hd(1)%sed` (t) | the day's sediment in, and out after the outflow share and a loss; `in_sed`, `out_sed` in `sd_chanbud_day.txt` (A channel's sediment budget) |
+| `channel_water_sed__floodplain_deposition_mass_rate`, `__bed_deposition_mass_rate` | cha | out | kg s-1 | `ch_sed_bud(i)%fp_dep`, `%ch_dep` (t) | `fp_dep`, `ch_dep`: deposited on the floodplain, and the bed load of the bank's erosion (`wash_bed_fr`) |
+| `channel_water_sed__bank_erosion_mass_rate`, `__bed_erosion_mass_rate` | cha | out | kg s-1 | `ch_sed_bud(i)%bank_ero`, `%bed_ero` (t) | `bank_ero`, `bed_ero`; the bed's erosion never joins the water in 62.0.1 (Found in SWAT+ 62.0.1, item 31) |
+| `channel_water_sed__seepage_mass_rate` | cha | out | kg s-1 | the share of `ch_stor(i)%sed` the day's transmission loss takes in `ch_rtmusk` (`exch_channel_seep`, patch 0005) | SWAT+ takes it and keeps no record (item 32) |
+| `channel_water_sed__outflow_taken_mass_rate`, `__groundwater_mass_exchange_rate` | cha | out | kg s-1 | the outflow share's and a loss's share of `ht2%sed` (`exch_channel`) | what the wrapper took the day just done; the exchange is negative (out of the channel) |
+| `channel_water_sed__mass` | cha | out | kg | `ch_stor(i)%sed + fp_stor(i)%sed` (t) | stored in the channel and its floodplain at the end of the day; `sed_stor` in `channel_sdmorph_day.txt` is the channel's part |
 | `soil_layer__temperature` | hly | in and out | degC | `soil(j)%phys(k)%tmp` | a state: setting replaces the day's value right after SWAT+ computes it (Setting states); degrees C, as SWAT+ keeps it, so a value read and set back is exact; layer 2 is `sol_tmp` in `hru_pw_day.txt` |
 | `snowpack__liquid-equivalent_depth` | hru | out | m | `hru(j)%sno_mm` | `sno_final` in `hru_wb_day.txt` |
 | `soil_water__percolation_rate` | hru | out | m s-1 | `hwb_d(j)%perc` (`sepbtm`, mm/day) | water leaving the bottom of the soil profile on the day, `perc` in `hru_wb_day.txt`; what a groundwater model takes as recharge HRU by HRU |
@@ -237,6 +246,7 @@ names follow the channel ones. CSDMS lists no aquifer or withdrawal names.
 | `soil_water__lateral_flow_rate` | hru | out | m s-1 | `hwb_d(j)%latq` (`latq(j)`, mm/day) | the day's lateral flow out of the soil profile, `latq` |
 | `snowpack__melt_rate` | hru | out | m s-1 | `hwb_d(j)%snomlt` (mm/day) | the day's snowmelt, water equivalent, `snomlt`; part of the water the soil takes in, not a flow of its own out of the HRU |
 | `soil_water__depth` | hru | out | m | `soil(j)%sw` (mm) | the profile's water above the wilting point at the end of the day, `sw_final` |
+| `land_surface__area` | hru | out | m2 | `hru(j)%area_ha` | the HRU's area now; a decision table's `hru_fr_update` (`hru_fr_change`, from new `ls_unit.ele` and `rout_unit.ele` files) sets new areas on a date, before the pause that ends the day before it; the grid's area is the startup one. Last in the catalog (0.22.0) |
 | `land_irrigation_water__volume_flow_rate` | hru | out | m3 s-1 | `irrig(j)%applied + irrig(j)%runoff` (mm) x 10 x area (ha), kept at the end of the day (`exch_record`) | the day's irrigation from any source, as SWAT+'s water balance takes it in (HRU irrigation) |
 | `land_irrigation_water__withdrawal_volume_flow_rate` | hru | out | m3 s-1 | `irrig(j)%water%flo` (m3) after each `irrigate` action, and each paddy `irrp` day, that takes from a channel or reservoir, added up (`exch_irr_take`) | what the HRU's irrigation took from SWAT+'s channels and reservoirs the day just done, before the application's loss (HRU irrigation) |
 | `channel_water__irrigation_withdrawal_volume_flow_rate` | cha | out | m3 s-1 | as above, by source channel | what irrigation took from the channel's `ch_stor` and, with the fix, its `tot_stor`, which the channel loses (Found in SWAT+ 62.0.1, item 22) |
@@ -280,6 +290,7 @@ names follow the channel ones. CSDMS lists no aquifer or withdrawal names.
 | `channel_water_<sp>__groundwater_mass_exchange_rate` | cha | in and out | kg s-1 | gains: salt into `hcs1` (`exch_channel_in`), nitrate and P into `ob(iob)%trans`; losses: the loss's share of `ht2` and `hcs2` | positive into the channel; set only with a gain; reading gives what was exchanged on the day just done |
 | `aquifer_water_<sp>__recharge_mass_rate` | aqu | out | kg s-1 | `obcs(iob)%hin(1)%salt(k)`, `ob(iob)%hin%no3`, `%solp` | what reaches the aquifer, as `aqu_1d_control` takes it; nitrate is `no3_rchg` × area in `aquifer_day.txt` |
 | `point_source_water_<sp>__mass_flow_rate` | rec | in and out | kg s-1 | `rec_salt(i)%hd_salt(day,yr)%salt(k)`, `recall(i)%hd(day,yr)%no3`, `%solp` | as for the flow: daily recalls inside their records; salt needs a daily record in `salt_recall.rec`; 0 for a diversion |
+| `point_source_water_<field>__mass_flow_rate` | rec | in and out | kg s-1 | `recall(i)%hd(day,yr)%<field>`: `sed`, `san`, `sil`, `cla`, `sag`, `lag`, `grv` in metric tons; `orgn`, `sedp`, `nh3`, `no2`, `chla`, `cbod`, `dox` in kg | the rest of the daily record (0.22.0), under the load's rules; reading gives the recall object's hydrograph for the day just done (`ob(iob)%hd(1)`, `recall_day.txt`) |
 
 `<sp>` is each salt ion as SWAT+ reads it from `constituents.cs`, in the
 salt module's order (`so4`, `ca`, `mg`, `na`, `k`, `cl`, `co3`, `hco3`),
@@ -287,6 +298,23 @@ then `no3` (nitrate, as N) and `solp` (soluble phosphorus, as P). The
 catalog is built when SWAT+ starts: without the salt module only `no3` and
 `solp` are there. SWAT+'s other constituents (`cs`: selenium, boron) and
 pesticides and pathogens aren't exposed.
+
+`<field>` is each of the rest of a point source's daily record, the
+recall file's columns after `flo`, `no3` and `solp` (SWAT+'s `hyd_output`):
+`sed` (sediment), `orgn` (organic N), `sedp` (organic P), `nh3` (ammonium
+N), `no2` (nitrite N), `chla` (chlorophyll a), `cbod` (carbonaceous BOD),
+`dox` (dissolved oxygen), and the sediment's size classes `san`, `sil`,
+`cla`, `sag`, `lag`, `grv` (sand, silt, clay, small and large aggregates,
+gravel). The file gives the sediment columns in metric tons a day and the
+rest in kg a day; the variables are kg s-1 for all of them (t/day =
+kg/s x 86.4, kg/day = kg/s x 86400). They are always in the catalog, after
+the generated columns, so every variable before keeps its place. SWAT+
+doesn't make the size classes add up to `sed`: each column is the file's
+(or the set value) as given. The record's last column, a temperature, isn't
+a variable: SWAT+ reads it and prints it in `recall_day.txt` (headed
+`null`), but `sd_channel_control3` replaces the inflow's temperature with
+one from the air (`ht1%temp = 5 + 0.75 tave`) and `ch_temp` mixes only
+tributary channels' temperatures, so a set value would reach nothing.
 
 The reading tests compare every day of every output variable with SWAT+'s
 own daily files, to the precision SWAT+ prints them (seven or eight
@@ -393,6 +421,32 @@ computes each day's stream–aquifer exchange.
 The tests check that a gain raises the inflow by exactly that water, that a loss takes no more
 than the outflow and the balance closes, that a set value lasts one day, and that the day's
 exchange survives saving and loading.
+
+### A channel's sediment budget
+
+Read-only, for each channel and the day just done (0.22.0), so a caller that puts sediment into
+channels (SWMM outfalls through a point source) can follow it. SWAT+ keeps most of the budget in
+`ch_sed_bud` (printed in `sd_chanbud_day.txt`): the sediment in (the inflow hydrograph, with a
+groundwater gain's transfer and the aquifer's flow), out, deposited on the floodplain
+(`sd_channel_sediment3`'s trap efficiency, on days above bankfull) and on the bed (the bed load
+share `wash_bed_fr` of the bank's erosion), and eroded from the bank and from the bed; the basin
+output zeroes `ch_sed_bud` once it has summed it, so `exch_record` keeps a copy at the end of the
+day, before the outputs. Two more
+terms are needed to close it, and SWAT+ keeps neither: the sediment the day's seepage takes
+from the channel's storage in `ch_rtmusk` (`ch_stor = (1 - rto) * ch_stor`, everything in it),
+recorded by `exch_channel_seep` right before (patch 0005, a call that reads and changes nothing);
+and what the wrapper's outflow share and groundwater loss took of the outflow's sediment
+(`exch_channel`). With the storage, the channel's and its floodplain's (`ch_stor + fp_stor`),
+each day
+
+    mass(end) - mass(start) = inflow + bank_erosion - floodplain_deposition - bed_deposition
+                              - outflow - seepage - outflow_taken + groundwater_mass_exchange
+
+to SWAT+'s 4-byte precision (`tests/test_channel_sediment.py`, Osu_1hru with a sediment point
+source, as it is and routed by Muskingum with slow seepage, and with the share and a loss set). The bed's erosion is
+reported and isn't in it: SWAT+ 62.0.1 computes it and never adds it to the water (item 31).
+Paths the budget leaves out, none on the test project, are listed with item 32. Saved states
+carry the seepage's and the wrapper's sediment for the day saved.
 
 ### The groundwater exchange with reservoirs
 
@@ -722,12 +776,17 @@ Saved states carry what is set and what went in (`SWXSTATE-8`); a state saved by
   and day, can't be negative, and makes a later loss for that day an
   error, since a loss takes the outflow's own concentration.
 - **Point source loads** replace the day's load in the records SWAT+
-  reads: `recall(i)%hd(day,yr)` for nitrate and phosphorus, and
+  reads: `recall(i)%hd(day,yr)` for nitrate and phosphorus and the rest of
+  the record's masses (sediment and its size classes, organic N and P,
+  ammonium, nitrite, chlorophyll a, CBOD, dissolved oxygen; 0.22.0), and
   `rec_salt(i)%hd_salt(day,yr)` for salt, which also needs the point
   source's record in `salt_recall.rec` to be daily (type 1) and cover the
   year. A load on a diversion (a negative flow, set or SWAT+'s own) is
   refused, and so is a negative flow on a day a load is set: SWAT+ gives a
   diversion the channel's concentration (`recall_salt`, `recall_nut`).
+  Saved states carry the loads set for the next day (`SWXSTATE-13` for the
+  rest of the record; a state saved by 0.21, `SWXSTATE-12`, loads with
+  none of them set).
 - **Irrigation applied from outside**: upland HRUs with area; a mass with
   water into the soil (Irrigation applied from outside).
 - Storage can't be set.
@@ -1509,6 +1568,44 @@ These are worth reporting upstream, separately from the exchange mode:
     small channels, is a geometry choice for the SWAT+ team. (`tests/test_routing_fix.py`;
     draft issue in docs/upstream-issue-muskingum-daily.md.)
 
+30. A land use change (`lu_change`, from a scenario decision table or
+    `lum.dtl`) to a land use whose management schedule no HRU had at startup
+    crashes if that schedule has auto operations: `proc_cond.f90` crosswalks
+    the auto operations' decision tables (`sched(i)%num_db`) only for the
+    schedules HRUs start with, so after the change `hru_control.f90` reads
+    `dtbl_lum(0)`, below the array, and stock 62.0.1 stops with a
+    segmentation fault on the day of the change (Osu_1hru changed from
+    `rice140_lum` to `agrl_lum`, whose `agrl_rot` runs `pl_hv_agro` and
+    `fert_stress`; the bounds-checked build names the line). A land use with
+    no schedule, or one some HRU starts with, changes cleanly. Not patched:
+    a study gives each land use it changes to a schedule some HRU uses from
+    the start. (Found writing `tests/test_land_change.py`.)
+
+31. A channel's bed erosion is computed and reported but never joins the
+    water: `sd_channel_sediment3.f90` sets `bed_ero%sed` (from the bed's
+    shear, `wash_bed_fr` times `ebtm_t`) and prints it as `bed_ero` in
+    `sd_chanbud_day.txt` and `deg_btm` in `channel_sdmorph_day.txt`, but
+    the line that adds it to the inflow, `ht1 = ht1 + bed_ero`, is commented
+    out. The bank's erosion is added. So the printed budget closes without
+    the bed's erosion, and a reader adding it gets more sediment than SWAT+
+    routed. Not patched: whether it should join is the SWAT+ team's call.
+    (Found adding the channel sediment budget, 0.22.0.)
+
+32. SWAT+ keeps no record of sediment that leaves a channel by some paths,
+    so its printed budget (`sd_chanbud_day.txt`) doesn't close: the day's
+    seepage takes its share of everything in the channel's storage
+    (`ch_rtmusk.f90`, `ch_stor = (1 - rto) * ch_stor`), sediment too: on
+    Osu_1hru routed by Muskingum with k 0.002 mm/hr and a sediment point
+    source, 30 t over its 14 years. The exchange build records that sediment (patch 0005,
+    `channel_water_sed__seepage_mass_rate`). Still unrecorded, and not on
+    the test projects: an inflow of 1e-6 m3 or less, whose sediment
+    `ch_rtmusk` never adds; a floodplain wetland's share of an overbank
+    inflow (`sd_channel_sediment3`, into `wet` of the floodplain HRUs);
+    irrigation from the channel (`actions.f90`, `wet_irrp.f90`, which take
+    their share of the storage); and `ch_watqual4.f90` emptying the
+    channel's storage and outflow when the rating curve gives no depth.
+    (Found adding the channel sediment budget, 0.22.0.)
+
 Items 7–9 and 12 were found by a study's model build (Nov 6, 2026) and
 confirmed by reading the source. Items 10, 11 and 13–15 were found while
 adding chemistry to the exchange (0.5.0), and item 16 by the nightly
@@ -1518,8 +1615,9 @@ parameters at initialize (0.9.0), item 21 by Basin Ledger's
 Rappahannock study (Nov 24, 2026), items 22 and 23 while adding the irrigation
 withdrawals (0.14.0), items 24 and 25 while adding irrigation applied from outside
 (0.15.0), item 26 by the Rappahannock study's ET calibration, item 27
-while adding the soil cover (0.16.0), item 28 while adding the water table (0.17.0), and item 29
-by the Rappahannock study's routing (Nov 27, 2026).
+while adding the soil cover (0.16.0), item 28 while adding the water table (0.17.0), item 29
+by the Rappahannock study's routing (Nov 27, 2026), item 30 while testing dated land changes, and
+items 31 and 32 while adding the channel sediment budget (0.22.0).
 
 ### Patches that fix SWAT+
 

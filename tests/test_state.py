@@ -168,14 +168,10 @@ def _after_cover(data, off, nh):
     return off + 4 + nh * (4 + 4 + 4)                        # cov_set, cov_on, cov_day
 
 
-def as_0_20(snap):
-    """Rewrite a saved state as swatplus-bmi 0.18-0.20 wrote it (SWXSTATE-11): the same layout
-    without the outflow share's record (chf_frc, chf_on, chf_day, chm_take), which follows the
-    species' record."""
+def _at_outflow_share(data):
+    """Where the outflow share's record starts (it follows the species' record), and the
+    number of channels, species and point sources."""
     import struct
-    p = snap / "state.bin"
-    data = bytearray(p.read_bytes())
-    assert data[:16] == b"SWXSTATE-12".ljust(16) and data[-16:] == b"SWXSTATE-12".ljust(16)
     (npou,) = struct.unpack_from("<i", data, 16 + 16 + 4 + 80)
     off, nh = _after_hru_irrigation(data)
     off = _after_cover(data, _after_withdrawals(data, off, nh), nh)
@@ -193,6 +189,37 @@ def as_0_20(snap):
     (nsp,) = struct.unpack_from("<i", data, off)
     off += 4 + 12 * nsp * nc + 4 * max(nsp - 2, 1) * nc + 8 * nsp * nrec   # chm_*, rcm_*
     assert struct.unpack_from("<i", data, off)[0] == nc      # the outflow share's record
+    return off, nc, nsp, nrec
+
+
+def as_0_21(snap):
+    """Rewrite a saved state as swatplus-bmi 0.21 wrote it (SWXSTATE-12): the same layout
+    without the record of a point source's other fields (rcf_flo, rcf_on) and the channels'
+    sediment taken (chs_seep, chs_take), which follow the outflow share's record."""
+    import struct
+    p = snap / "state.bin"
+    data = bytearray(p.read_bytes())
+    assert data[:16] == b"SWXSTATE-13".ljust(16) and data[-16:] == b"SWXSTATE-13".ljust(16)
+    off, nc, nsp, nrec = _at_outflow_share(data)
+    off += 4 + 4 * nc * (3 + nsp)                            # chf_frc, chf_on, chf_day, chm_take
+    nf, n = struct.unpack_from("<ii", data, off)
+    assert (nf, n) == (14, nrec)                             # the point source fields' record
+    end = off + 8 + 8 * nf * nrec
+    assert struct.unpack_from("<i", data, end)[0] == nc      # the channels' sediment taken
+    del data[off:end + 4 + 36 * nc]                         # chs_seep, chs_take, chs_bud
+    data[:16] = data[-16:] = b"SWXSTATE-12".ljust(16)
+    p.write_bytes(bytes(data))
+
+
+def as_0_20(snap):
+    """Rewrite a saved state as swatplus-bmi 0.18-0.20 wrote it (SWXSTATE-11): the 0.21 layout
+    without the outflow share's record (chf_frc, chf_on, chf_day, chm_take), which follows the
+    species' record."""
+    as_0_21(snap)
+    p = snap / "state.bin"
+    data = bytearray(p.read_bytes())
+    assert data[:16] == b"SWXSTATE-12".ljust(16) and data[-16:] == b"SWXSTATE-12".ljust(16)
+    off, nc, nsp, nrec = _at_outflow_share(data)
     del data[off:off + 4 + 4 * nc * (3 + nsp)]
     data[:16] = data[-16:] = b"SWXSTATE-11".ljust(16)
     p.write_bytes(bytes(data))
@@ -368,6 +395,31 @@ def test_a_state_saved_by_0_15_loads_with_no_cover_set(tmp_path):
         n.update_until(n.get_end_time())
         n.finalize()
     assert differences(RUNS / "Osu_1hru-st-015-v11", RUNS / "Osu_1hru-st-015-v8") == []
+
+
+def test_a_state_saved_by_0_21_loads_with_no_point_source_field_set(tmp_path):
+    """0.22 adds a point source's other fields to a saved state (SWXSTATE-13) and changes nothing
+    else in it, so a 0.21 state (SWXSTATE-12) loads with none set: the run carries on as from the
+    same state saved by 0.22, every output file byte for byte."""
+    import shutil
+    from test_setting import add_point_source
+    need(EXCHANGE)
+    m = SwatPlusBmi()
+    m.initialize(str(project("Osu_1hru", "Osu_1hru-st-021-a", daily=True, edit=add_point_source)))
+    m.update_until(2000)
+    snap = m.save_state(tmp_path / "v13")
+    m.finalize()
+    old = tmp_path / "v12"
+    shutil.copytree(snap, old)
+    as_0_21(old)
+    for name, state in (("v13", snap), ("v12", old)):
+        n = SwatPlusBmi()
+        n.initialize(str(project("Osu_1hru", f"Osu_1hru-st-021-{name}", daily=True, edit=add_point_source)))
+        n.load_state(state)
+        assert n.get_current_time() == 2000
+        n.update_until(n.get_end_time())
+        n.finalize()
+    assert differences(RUNS / "Osu_1hru-st-021-v13", RUNS / "Osu_1hru-st-021-v12") == []
 
 
 def test_a_state_saved_by_0_20_loads_with_nothing_taken(tmp_path):

@@ -3,6 +3,41 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
+## 0.22.0 (2026-12-05)
+
+- The rest of a point source's daily record settable, beside its flow, nitrate, soluble P and
+  salt: `point_source_water_<field>__mass_flow_rate` (kg s-1) for `sed`, `orgn`, `sedp`, `nh3`,
+  `no2`, `chla`, `cbod`, `dox` and the sediment's size classes `san`, `sil`, `cla`, `sag`, `lag`,
+  `grv`. Each goes in the day's record SWAT+ reads it from (`recall(i)%hd(day,yr)`), converted to
+  the file's units (metric tons a day for the sediment columns, kg a day for the rest), under the
+  nitrate load's rules: daily recalls inside their records, not on a diversion, not negative.
+  Read after the day: the recall object's hydrograph, what `recall_day.txt` prints. For runoff
+  and its sediment and nutrients from outside, such as SWMM outfall loads (Basin Ledger). The
+  record's temperature is left out: SWAT+ 62.0.1 replaces a channel inflow's temperature, so a
+  set one would reach nothing. Opt in: with nothing set, or SWAT+'s own value set back every
+  day, SWAT+ runs as stock. The new variables come last in the catalog; every other keeps its
+  place.
+- An HRU's area as SWAT+ holds it now, read-only: `land_surface__area` (m2). The grid's area is
+  the startup one; a scenario decision table's `hru_fr_update` sets new HRU areas on a date (a
+  site's land handed to another model, Basin Ledger), and this follows it. Tested with a land use
+  change and an area change scheduled mid-run, including a save before them and a load carrying
+  on through them byte for byte.
+- A channel's sediment budget for the day just done, read-only, in kg s-1:
+  `channel_water_sed__inflow_mass_rate`, `__outflow_mass_rate`,
+  `__floodplain_deposition_mass_rate`, `__bed_deposition_mass_rate`, `__bank_erosion_mass_rate`,
+  `__bed_erosion_mass_rate`, `__seepage_mass_rate`, `__outflow_taken_mass_rate`,
+  `__groundwater_mass_exchange_rate`; and `channel_water_sed__mass` (kg), stored in the channel
+  and its floodplain at the end of the day. SWAT+'s `ch_sed_bud` (`sd_chanbud_day.txt`) and
+  storage, with two terms SWAT+ doesn't keep: the sediment its seepage takes from the storage,
+  recorded by a new one-line hook in `ch_rtmusk` (patch 0005, which reads and changes nothing),
+  and what the wrapper's outflow share and groundwater loss took. The budget closes each day; the
+  bed's erosion is reported but SWAT+ 62.0.1 never adds it to the water. For Basin Ledger's
+  channel sediment from SWMM sites.
+- Saved states are `SWXSTATE-13`, carrying the fields set for the next day and the sediment
+  the seepage and the wrapper took the day saved; 0.21's `SWXSTATE-12`
+  loads with none set. A warm start (`merge`) needs a state saved by this release.
+- The build hash changes, so an executable built by 0.21 is refused: rebuild.
+
 ## 0.21.0 (2026-12-04)
 
 - A share of a channel's outflow taken out of the network, for the next day:

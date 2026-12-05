@@ -22,7 +22,7 @@ against unpatched SWAT+ on the projects listed in [COMPATIBILITY.md](COMPATIBILI
 paused run can also be saved and loaded, or branched in memory, so a warm-up is run once and
 every scenario starts from the same state.
 
-**Status:** working for SWAT+ 62.0.1; release 0.21.0 ([PyPI](https://pypi.org/project/swatplus-bmi/), [Zenodo](https://doi.org/10.5281/zenodo.23963201)). Tested on the two example projects that
+**Status:** working for SWAT+ 62.0.1; release 0.22.0 ([PyPI](https://pypi.org/project/swatplus-bmi/), [Zenodo](https://doi.org/10.5281/zenodo.23963201)). Tested on the two example projects that
 ship with SWAT+ (below) and a 2,371-HRU study build. See [COMPATIBILITY.md](COMPATIBILITY.md) and the design note,
 [docs/design.md](docs/design.md).
 
@@ -474,6 +474,12 @@ objects in a project are left out. Landscape units and the basin (for the
 | `channel_water__groundwater_volume_exchange_rate` | channels | yes | m3 s-1 | groundwater exchange, positive into the channel; a loss is counted in `seep` |
 | `channel_water__outflow_taken_fraction` | channels | yes | 1 | the share of the day's outflow taken out of the network (0 to 1), counted in `seep`; read: the share taken the day just done |
 | `channel_water__outflow_taken_volume_rate` | channels | no | m3 s-1 | what the share took, the day just done |
+| `channel_water_sed__inflow_mass_rate`, `__outflow_mass_rate` | channels | no | kg s-1 | the day's sediment in and out: `in_sed`, `out_sed` in `sd_chanbud_day.txt` (tons) |
+| `channel_water_sed__floodplain_deposition_mass_rate`, `__bed_deposition_mass_rate` | channels | no | kg s-1 | `fp_dep`, `ch_dep` |
+| `channel_water_sed__bank_erosion_mass_rate`, `__bed_erosion_mass_rate` | channels | no | kg s-1 | `bank_ero`, `bed_ero`; the bed's erosion is reported but SWAT+ 62.0.1 never adds it to the water |
+| `channel_water_sed__seepage_mass_rate` | channels | no | kg s-1 | sediment SWAT+'s seepage took from the channel's storage (SWAT+ keeps no record; the exchange build does) |
+| `channel_water_sed__outflow_taken_mass_rate`, `__groundwater_mass_exchange_rate` | channels | no | kg s-1 | sediment the outflow share and a groundwater loss took (the exchange negative) |
+| `channel_water_sed__mass` | channels | no | kg | sediment stored in the channel and its floodplain at the end of the day |
 | `aquifer_water__volume` | aquifers | no | m3 | `stor` in `aquifer_day.txt` (mm × area) |
 | `soil_water_table_surface__depth` (depth to water) | aquifers | no | m | `dep_wt` |
 | `aquifer_water__volume_outflow_rate` | aquifers | no | m3 s-1 | `flo` (return flow) |
@@ -496,6 +502,7 @@ objects in a project are left out. Landscape units and the basin (for the
 | `soil_water__lateral_flow_rate` | HRUs | no | m s-1 | `latq`: lateral flow out of the soil profile |
 | `snowpack__melt_rate` | HRUs | no | m s-1 | `snomlt`: the day's snowmelt, water equivalent |
 | `soil_water__depth` | HRUs | no | m | `sw_final`: the profile's water above the wilting point |
+| `land_surface__area` | HRUs | no | m2 | the HRU's area as SWAT+ holds it now: the grid's area at startup until a decision table's `hru_fr_update` sets new ones on a date |
 | `land_irrigation_water__volume_flow_rate` | HRUs | no | m3 s-1 | the day's irrigation on the HRU, from any source: `irr` in `hru_wb_day.txt` (what reached the soil) and its runoff, times the area |
 | `land_irrigation_water__withdrawal_volume_flow_rate` | HRUs | no | m3 s-1 | what the HRU's `irrigate` actions and paddy irrigation (`irrp`) took from SWAT+'s channels and reservoirs, before the application's loss |
 | `channel_water__irrigation_withdrawal_volume_flow_rate` | channels | no | m3 s-1 | what `irrigate` actions and paddy irrigation took from the channel (Gotchas: stock SWAT+ 62.0.1 doesn't take it out of the channel; the exchange build does) |
@@ -532,11 +539,27 @@ objects in a project are left out. Landscape units and the basin (for the
 | `channel_water_<sp>__outflow_taken_mass_rate` | channels | no | kg s-1 | mass the outflow share took, at the outflow's concentration |
 | `aquifer_water_<sp>__recharge_mass_rate` | aquifers | no | kg s-1 | what SWAT+ takes into the aquifer with recharge (`no3_rchg` × area for nitrate) |
 | `point_source_water_<sp>__mass_flow_rate` | recall objects | daily ones, inside their records | kg s-1 | the recall file's load (0 for a diversion) |
+| `point_source_water_<field>__mass_flow_rate` | recall objects | daily ones, inside their records | kg s-1 | the rest of the recall file's record, as `recall_day.txt` prints it; not settable on a diversion |
 
 `<sp>` is each salt ion as SWAT+ reads it from `constituents.cs` (`so4`, `ca`, `mg`, `na`, `k`,
 `cl`, `co3`, `hco3` in the salt module's order), then `no3` (nitrate-N) and `solp` (soluble P).
 Without the salt module only `no3` and `solp` are there. A salt load needs the point source's
 daily record in `salt_recall.rec`.
+
+`<field>` is each of the rest of a point source's daily record: `sed` (sediment), `orgn`
+(organic N), `sedp` (organic P), `nh3` (ammonium N), `no2` (nitrite N), `chla` (chlorophyll a),
+`cbod` (carbonaceous BOD), `dox` (dissolved oxygen), and the sediment's size classes `san`,
+`sil`, `cla`, `sag`, `lag`, `grv`. The recall file gives the sediment columns in metric tons a
+day and the rest in kg a day; the variables are all kg s-1 (a tonne a day is 1/86.4 kg s-1).
+The record's temperature isn't one: SWAT+ 62.0.1 reads it but replaces a channel inflow's
+temperature with one from the air, so a set value would reach nothing.
+
+A channel's sediment budget (`channel_water_sed__...`) closes each day to SWAT+'s precision: the
+change in `channel_water_sed__mass` is the inflow plus the bank's erosion, less the floodplain
+and bed deposition, the outflow, the seepage's, and what the outflow share and a groundwater loss
+took. The bed's erosion is reported but isn't in it (SWAT+ 62.0.1 never adds it to the water).
+SWAT+ keeps no record of the seepage's sediment; a one-line hook in `ch_rtmusk` records it
+(docs/design.md, A channel's sediment budget, and Found in SWAT+ 62.0.1, items 31 and 32).
 
 Names follow [CSDMS Standard Names](https://csdms.colorado.edu/wiki/CSDMS_Standard_Names). The
 channel volume and flow names and the recharge name are on the CSDMS list. The others are new,
@@ -663,6 +686,12 @@ BMI 2.0 has no state functions. The wrapper adds `save_state`, `load_state`, `ge
   computing them. Branching is instant.
 - **NextGen can use SWAT+ only as one model for the whole domain**, not split by catchment,
   because SWAT+ routes its own channel network.
+- **A warm start with new parameters and dated land changes.** `load_state(path,
+  parameters="own")` takes from the saved state whatever the saved run changed after its
+  startup. An HRU whose land use (`lu_change`) or area (`hru_fr_update`) a decision table changed
+  before the saved day keeps the saved run's post-change values (its `cn2`, plants, area), not
+  this run's new parameters for that HRU (docs/warm-start.md). A plain `load_state`, and a warm
+  start before the change date, carry the change on as SWAT+ does.
 - **Soft and hard calibration runs are refused** in exchange mode; they run SWAT+'s daily loop
   more than once.
 - **One SWAT+ version at a time:** 62.0.1 (COMPATIBILITY.md). SWAT+ main is tested nightly.
