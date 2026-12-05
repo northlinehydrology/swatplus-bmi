@@ -3,6 +3,24 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
+## Unreleased
+
+- The rest of a point source's daily record settable, beside its flow, nitrate, soluble P and
+  salt: `point_source_water_<field>__mass_flow_rate` (kg s-1) for `sed`, `orgn`, `sedp`, `nh3`,
+  `no2`, `chla`, `cbod`, `dox` and the sediment's size classes `san`, `sil`, `cla`, `sag`, `lag`,
+  `grv`. Each goes in the day's record SWAT+ reads it from (`recall(i)%hd(day,yr)`), converted to
+  the file's units (metric tons a day for the sediment columns, kg a day for the rest), under the
+  nitrate load's rules: daily recalls inside their records, not on a diversion, not negative.
+  Read after the day: the recall object's hydrograph, what `recall_day.txt` prints. For runoff
+  and its sediment and nutrients from outside, such as SWMM outfall loads (Basin Ledger). The
+  record's temperature is left out: SWAT+ 62.0.1 replaces a channel inflow's temperature, so a
+  set one would reach nothing. Opt in: with nothing set, or SWAT+'s own value set back every
+  day, SWAT+ runs as stock. The new variables come last in the catalog; every other keeps its
+  place.
+- Saved states are `SWXSTATE-13`, carrying the fields set for the next day; 0.21's `SWXSTATE-12`
+  loads with none set. A warm start (`merge`) needs a state saved by this release.
+- The build hash changes, so an executable built by 0.21 is refused: rebuild.
+
 ## 0.21.0 (2026-12-04)
 
 - A share of a channel's outflow taken out of the network, for the next day:

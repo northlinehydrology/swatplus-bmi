@@ -280,6 +280,7 @@ names follow the channel ones. CSDMS lists no aquifer or withdrawal names.
 | `channel_water_<sp>__groundwater_mass_exchange_rate` | cha | in and out | kg s-1 | gains: salt into `hcs1` (`exch_channel_in`), nitrate and P into `ob(iob)%trans`; losses: the loss's share of `ht2` and `hcs2` | positive into the channel; set only with a gain; reading gives what was exchanged on the day just done |
 | `aquifer_water_<sp>__recharge_mass_rate` | aqu | out | kg s-1 | `obcs(iob)%hin(1)%salt(k)`, `ob(iob)%hin%no3`, `%solp` | what reaches the aquifer, as `aqu_1d_control` takes it; nitrate is `no3_rchg` × area in `aquifer_day.txt` |
 | `point_source_water_<sp>__mass_flow_rate` | rec | in and out | kg s-1 | `rec_salt(i)%hd_salt(day,yr)%salt(k)`, `recall(i)%hd(day,yr)%no3`, `%solp` | as for the flow: daily recalls inside their records; salt needs a daily record in `salt_recall.rec`; 0 for a diversion |
+| `point_source_water_<field>__mass_flow_rate` | rec | in and out | kg s-1 | `recall(i)%hd(day,yr)%<field>`: `sed`, `san`, `sil`, `cla`, `sag`, `lag`, `grv` in metric tons; `orgn`, `sedp`, `nh3`, `no2`, `chla`, `cbod`, `dox` in kg | the rest of the daily record (0.22.0), under the load's rules; reading gives the recall object's hydrograph for the day just done (`ob(iob)%hd(1)`, `recall_day.txt`) |
 
 `<sp>` is each salt ion as SWAT+ reads it from `constituents.cs`, in the
 salt module's order (`so4`, `ca`, `mg`, `na`, `k`, `cl`, `co3`, `hco3`),
@@ -287,6 +288,23 @@ then `no3` (nitrate, as N) and `solp` (soluble phosphorus, as P). The
 catalog is built when SWAT+ starts: without the salt module only `no3` and
 `solp` are there. SWAT+'s other constituents (`cs`: selenium, boron) and
 pesticides and pathogens aren't exposed.
+
+`<field>` is each of the rest of a point source's daily record, the
+recall file's columns after `flo`, `no3` and `solp` (SWAT+'s `hyd_output`):
+`sed` (sediment), `orgn` (organic N), `sedp` (organic P), `nh3` (ammonium
+N), `no2` (nitrite N), `chla` (chlorophyll a), `cbod` (carbonaceous BOD),
+`dox` (dissolved oxygen), and the sediment's size classes `san`, `sil`,
+`cla`, `sag`, `lag`, `grv` (sand, silt, clay, small and large aggregates,
+gravel). The file gives the sediment columns in metric tons a day and the
+rest in kg a day; the variables are kg s-1 for all of them (t/day =
+kg/s x 86.4, kg/day = kg/s x 86400). They are always in the catalog, after
+the generated columns, so every variable before keeps its place. SWAT+
+doesn't make the size classes add up to `sed`: each column is the file's
+(or the set value) as given. The record's last column, a temperature, isn't
+a variable: SWAT+ reads it and prints it in `recall_day.txt` (headed
+`null`), but `sd_channel_control3` replaces the inflow's temperature with
+one from the air (`ht1%temp = 5 + 0.75 tave`) and `ch_temp` mixes only
+tributary channels' temperatures, so a set value would reach nothing.
 
 The reading tests compare every day of every output variable with SWAT+'s
 own daily files, to the precision SWAT+ prints them (seven or eight
@@ -722,12 +740,17 @@ Saved states carry what is set and what went in (`SWXSTATE-8`); a state saved by
   and day, can't be negative, and makes a later loss for that day an
   error, since a loss takes the outflow's own concentration.
 - **Point source loads** replace the day's load in the records SWAT+
-  reads: `recall(i)%hd(day,yr)` for nitrate and phosphorus, and
+  reads: `recall(i)%hd(day,yr)` for nitrate and phosphorus and the rest of
+  the record's masses (sediment and its size classes, organic N and P,
+  ammonium, nitrite, chlorophyll a, CBOD, dissolved oxygen; 0.22.0), and
   `rec_salt(i)%hd_salt(day,yr)` for salt, which also needs the point
   source's record in `salt_recall.rec` to be daily (type 1) and cover the
   year. A load on a diversion (a negative flow, set or SWAT+'s own) is
   refused, and so is a negative flow on a day a load is set: SWAT+ gives a
   diversion the channel's concentration (`recall_salt`, `recall_nut`).
+  Saved states carry the loads set for the next day (`SWXSTATE-13` for the
+  rest of the record; a state saved by 0.21, `SWXSTATE-12`, loads with
+  none of them set).
 - **Irrigation applied from outside**: upland HRUs with area; a mass with
   water into the soil (Irrigation applied from outside).
 - Storage can't be set.

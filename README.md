@@ -532,11 +532,20 @@ objects in a project are left out. Landscape units and the basin (for the
 | `channel_water_<sp>__outflow_taken_mass_rate` | channels | no | kg s-1 | mass the outflow share took, at the outflow's concentration |
 | `aquifer_water_<sp>__recharge_mass_rate` | aquifers | no | kg s-1 | what SWAT+ takes into the aquifer with recharge (`no3_rchg` × area for nitrate) |
 | `point_source_water_<sp>__mass_flow_rate` | recall objects | daily ones, inside their records | kg s-1 | the recall file's load (0 for a diversion) |
+| `point_source_water_<field>__mass_flow_rate` | recall objects | daily ones, inside their records | kg s-1 | the rest of the recall file's record, as `recall_day.txt` prints it; not settable on a diversion |
 
 `<sp>` is each salt ion as SWAT+ reads it from `constituents.cs` (`so4`, `ca`, `mg`, `na`, `k`,
 `cl`, `co3`, `hco3` in the salt module's order), then `no3` (nitrate-N) and `solp` (soluble P).
 Without the salt module only `no3` and `solp` are there. A salt load needs the point source's
 daily record in `salt_recall.rec`.
+
+`<field>` is each of the rest of a point source's daily record: `sed` (sediment), `orgn`
+(organic N), `sedp` (organic P), `nh3` (ammonium N), `no2` (nitrite N), `chla` (chlorophyll a),
+`cbod` (carbonaceous BOD), `dox` (dissolved oxygen), and the sediment's size classes `san`,
+`sil`, `cla`, `sag`, `lag`, `grv`. The recall file gives the sediment columns in metric tons a
+day and the rest in kg a day; the variables are all kg s-1 (a tonne a day is 1/86.4 kg s-1).
+The record's temperature isn't one: SWAT+ 62.0.1 reads it but replaces a channel inflow's
+temperature with one from the air, so a set value would reach nothing.
 
 Names follow [CSDMS Standard Names](https://csdms.colorado.edu/wiki/CSDMS_Standard_Names). The
 channel volume and flow names and the recharge name are on the CSDMS list. The others are new,
