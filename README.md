@@ -673,6 +673,12 @@ BMI 2.0 has no state functions. The wrapper adds `save_state`, `load_state`, `ge
   computing them. Branching is instant.
 - **NextGen can use SWAT+ only as one model for the whole domain**, not split by catchment,
   because SWAT+ routes its own channel network.
+- **A warm start with new parameters and dated land changes.** `load_state(path,
+  parameters="own")` takes from the saved state whatever the saved run changed after its
+  startup. An HRU whose land use (`lu_change`) or area (`hru_fr_update`) a decision table changed
+  before the saved day keeps the saved run's post-change values (its `cn2`, plants, area), not
+  this run's new parameters for that HRU (docs/warm-start.md). A plain `load_state`, and a warm
+  start before the change date, carry the change on as SWAT+ does.
 - **Soft and hard calibration runs are refused** in exchange mode; they run SWAT+'s daily loop
   more than once.
 - **One SWAT+ version at a time:** 62.0.1 (COMPATIBILITY.md). SWAT+ main is tested nightly.
