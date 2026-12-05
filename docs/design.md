@@ -1546,6 +1546,31 @@ These are worth reporting upstream, separately from the exchange mode:
     a study gives each land use it changes to a schedule some HRU uses from
     the start. (Found writing `tests/test_land_change.py`.)
 
+31. A channel's bed erosion is computed and reported but never joins the
+    water: `sd_channel_sediment3.f90` sets `bed_ero%sed` (from the bed's
+    shear, `wash_bed_fr` times `ebtm_t`) and prints it as `bed_ero` in
+    `sd_chanbud_day.txt` and `deg_btm` in `channel_sdmorph_day.txt`, but
+    the line that adds it to the inflow, `ht1 = ht1 + bed_ero`, is commented
+    out. The bank's erosion is added. So the printed budget closes without
+    the bed's erosion, and a reader adding it gets more sediment than SWAT+
+    routed. Not patched: whether it should join is the SWAT+ team's call.
+    (Found adding the channel sediment budget, 0.22.0.)
+
+32. SWAT+ keeps no record of sediment that leaves a channel by some paths,
+    so its printed budget (`sd_chanbud_day.txt`) doesn't close: the day's
+    seepage takes its share of everything in the channel's storage
+    (`ch_rtmusk.f90`, `ch_stor = (1 - rto) * ch_stor`), sediment too: on
+    Osu_1hru routed by Muskingum with k 0.002 mm/hr and a sediment point
+    source, 30 t over its 14 years. The exchange build records that sediment (patch 0005,
+    `channel_water_sed__seepage_mass_rate`). Still unrecorded, and not on
+    the test projects: an inflow of 1e-6 m3 or less, whose sediment
+    `ch_rtmusk` never adds; a floodplain wetland's share of an overbank
+    inflow (`sd_channel_sediment3`, into `wet` of the floodplain HRUs);
+    irrigation from the channel (`actions.f90`, `wet_irrp.f90`, which take
+    their share of the storage); and `ch_watqual4.f90` emptying the
+    channel's storage and outflow when the rating curve gives no depth.
+    (Found adding the channel sediment budget, 0.22.0.)
+
 Items 7–9 and 12 were found by a study's model build (Nov 6, 2026) and
 confirmed by reading the source. Items 10, 11 and 13–15 were found while
 adding chemistry to the exchange (0.5.0), and item 16 by the nightly
@@ -1555,8 +1580,9 @@ parameters at initialize (0.9.0), item 21 by Basin Ledger's
 Rappahannock study (Nov 24, 2026), items 22 and 23 while adding the irrigation
 withdrawals (0.14.0), items 24 and 25 while adding irrigation applied from outside
 (0.15.0), item 26 by the Rappahannock study's ET calibration, item 27
-while adding the soil cover (0.16.0), item 28 while adding the water table (0.17.0), and item 29
-by the Rappahannock study's routing (Nov 27, 2026).
+while adding the soil cover (0.16.0), item 28 while adding the water table (0.17.0), item 29
+by the Rappahannock study's routing (Nov 27, 2026), item 30 while testing dated land changes, and
+items 31 and 32 while adding the channel sediment budget (0.22.0).
 
 ### Patches that fix SWAT+
 
