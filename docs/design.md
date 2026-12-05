@@ -1532,6 +1532,19 @@ These are worth reporting upstream, separately from the exchange mode:
     small channels, is a geometry choice for the SWAT+ team. (`tests/test_routing_fix.py`;
     draft issue in docs/upstream-issue-muskingum-daily.md.)
 
+30. A land use change (`lu_change`, from a scenario decision table or
+    `lum.dtl`) to a land use whose management schedule no HRU had at startup
+    crashes if that schedule has auto operations: `proc_cond.f90` crosswalks
+    the auto operations' decision tables (`sched(i)%num_db`) only for the
+    schedules HRUs start with, so after the change `hru_control.f90` reads
+    `dtbl_lum(0)`, below the array, and stock 62.0.1 stops with a
+    segmentation fault on the day of the change (Osu_1hru changed from
+    `rice140_lum` to `agrl_lum`, whose `agrl_rot` runs `pl_hv_agro` and
+    `fert_stress`; the bounds-checked build names the line). A land use with
+    no schedule, or one some HRU starts with, changes cleanly. Not patched:
+    a study gives each land use it changes to a schedule some HRU uses from
+    the start. (Found writing `tests/test_land_change.py`.)
+
 Items 7–9 and 12 were found by a study's model build (Nov 6, 2026) and
 confirmed by reading the source. Items 10, 11 and 13–15 were found while
 adding chemistry to the exchange (0.5.0), and item 16 by the nightly
