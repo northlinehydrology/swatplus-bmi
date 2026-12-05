@@ -496,6 +496,7 @@ objects in a project are left out. Landscape units and the basin (for the
 | `soil_water__lateral_flow_rate` | HRUs | no | m s-1 | `latq`: lateral flow out of the soil profile |
 | `snowpack__melt_rate` | HRUs | no | m s-1 | `snomlt`: the day's snowmelt, water equivalent |
 | `soil_water__depth` | HRUs | no | m | `sw_final`: the profile's water above the wilting point |
+| `land_surface__area` | HRUs | no | m2 | the HRU's area as SWAT+ holds it now: the grid's area at startup until a decision table's `hru_fr_update` sets new ones on a date |
 | `land_irrigation_water__volume_flow_rate` | HRUs | no | m3 s-1 | the day's irrigation on the HRU, from any source: `irr` in `hru_wb_day.txt` (what reached the soil) and its runoff, times the area |
 | `land_irrigation_water__withdrawal_volume_flow_rate` | HRUs | no | m3 s-1 | what the HRU's `irrigate` actions and paddy irrigation (`irrp`) took from SWAT+'s channels and reservoirs, before the application's loss |
 | `channel_water__irrigation_withdrawal_volume_flow_rate` | channels | no | m3 s-1 | what `irrigate` actions and paddy irrigation took from the channel (Gotchas: stock SWAT+ 62.0.1 doesn't take it out of the channel; the exchange build does) |

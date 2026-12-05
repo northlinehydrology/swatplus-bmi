@@ -17,6 +17,11 @@ SWAT+ releases each version supports are in COMPATIBILITY.md.
   set one would reach nothing. Opt in: with nothing set, or SWAT+'s own value set back every
   day, SWAT+ runs as stock. The new variables come last in the catalog; every other keeps its
   place.
+- An HRU's area as SWAT+ holds it now, read-only: `land_surface__area` (m2). The grid's area is
+  the startup one; a scenario decision table's `hru_fr_update` sets new HRU areas on a date (a
+  site's land handed to another model, Basin Ledger), and this follows it. Tested with a land use
+  change and an area change scheduled mid-run, including a save before them and a load carrying
+  on through them byte for byte.
 - Saved states are `SWXSTATE-13`, carrying the fields set for the next day; 0.21's `SWXSTATE-12`
   loads with none set. A warm start (`merge`) needs a state saved by this release.
 - The build hash changes, so an executable built by 0.21 is refused: rebuild.
