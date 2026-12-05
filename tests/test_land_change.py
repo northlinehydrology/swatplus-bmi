@@ -4,7 +4,8 @@ A study changes an HRU's land use (``lu_change``: pre-development, construction,
 its area (``hru_fr_update``, which reads new ``ls_unit.ele`` and ``rout_unit.ele`` files and sets
 each HRU's area from its basin fraction, ``hru_fr_change``) on dates, through ``scen_lu.dtl`` and
 ``scen_dtl.upd``, read at startup. The wrapper changes nothing there; these tests show that an
-HRU's area read each day follows SWAT+'s. Test project: Osu_1hru (one
+HRU's area read each day follows SWAT+'s, and that a run saved before the changes and loaded
+carries on through them as the unbroken run and stock SWAT+ do. Test project: Osu_1hru (one
 10 ha HRU, 2010-2023).
 """
 
@@ -12,7 +13,7 @@ import datetime as dt
 
 import numpy as np
 
-from conftest import EXCHANGE, need, project
+from conftest import EXCHANGE, RUNS, STOCK, differences, fresh, need, project, run_stock
 from swatplus_bmi import SwatPlusBmi
 
 AREA = "land_surface__area"
@@ -110,3 +111,46 @@ def test_the_area_follows_a_scheduled_hru_fr_change():
     rows = [l.split() for l in log.splitlines() if "CHANGE" in l]
     assert [(int(r[1]), int(r[2]), int(r[3])) for r in rows] == [
         (LU_DATE.year, LU_DATE.month, LU_DATE.day), (FR_DATE.year, FR_DATE.month, FR_DATE.day)]
+
+
+def test_the_changes_change_the_run_only_from_their_dates():
+    """The scheduled run against one without the schedule: the HRU's daily output is the same
+    up to the land use change, and differs after it."""
+    need(EXCHANGE)
+    from test_reading import daily_table
+    base, sched = osu("land-base"), osu("land-sched", scheduled())
+    for run in (base, sched):
+        areas(run)
+    b = daily_table(base / "hru_wb_day.txt")["hru0001"]
+    s = daily_table(sched / "hru_wb_day.txt")["hru0001"]
+    k = (LU_DATE - START).days
+    for col in ("et", "surq_gen", "perc"):
+        assert (b[col][:k] == s[col][:k]).all(), col
+    assert any((b[col][k:] != s[col][k:]).any() for col in ("et", "surq_gen", "perc"))
+
+
+def test_saved_before_the_changes_and_loaded_carries_on_through_them():
+    """Saved before the land use change and the area change, loaded in a new process: the
+    run carries on through both, every output file byte for byte the unbroken run's and stock
+    SWAT+'s."""
+    need(STOCK, EXCHANGE)
+    stock = osu("land-save-stock", scheduled())
+    run_stock(stock)
+    unbroken = osu("land-save-unbroken", scheduled())
+    m = SwatPlusBmi()
+    m.initialize(str(unbroken))
+    m.update_until(1000)                                # 2012: before both changes
+    snap = m.save_state(fresh("land-save-snap"))
+    m.update_until(m.get_end_time())
+    m.finalize()
+    loaded = osu("land-save-loaded", scheduled())
+    n = SwatPlusBmi()
+    n.initialize(str(loaded))
+    n.load_state(snap)
+    assert n.get_current_time() == 1000
+    n.update_until(n.get_end_time())
+    n.finalize()
+    assert "HRU_FRACTION_CHANGE" in (loaded / "lu_change_out.txt").read_text()
+    assert differences(stock, unbroken) == []
+    assert differences(stock, loaded) == []
+    assert differences(unbroken, loaded) == []
