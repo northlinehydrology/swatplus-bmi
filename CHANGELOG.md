@@ -3,7 +3,7 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
-## Unreleased
+## 0.22.0 (2026-12-05)
 
 - The rest of a point source's daily record settable, beside its flow, nitrate, soluble P and
   salt: `point_source_water_<field>__mass_flow_rate` (kg s-1) for `sed`, `orgn`, `sedp`, `nh3`,
