@@ -10,7 +10,10 @@ per release:
 
 `build.sh` applies both folders as one sequence, in the order of their numbers (a patch's number says what it
 applies on top of), after `patches/<tag>/carried-locals.toml` and the generated reads and state serializer. The stock
-build (`--stock`) takes none of them. `patches/<tag>/windows/` is the compiler flags every Windows build takes, stock
+build (`--stock`) takes none of them. The fixes are not separable from the exchange: an opt-in fix's flag and its
+saved-state handling live in `fortran/bmi_exchange_module.f90`, and several fixes' context lines are earlier patches'
+lines (0003's `wet_irrp.f90` hunk sits next to 0001's `exch_irr_take`, 0004's `sd_channel_control3.f90` hunk next to
+0001's `use` line, 0006's `ch_rtmusk.f90` hunk next to 0004's), so `fixes/` doesn't apply to stock SWAT+ alone. `patches/<tag>/windows/` is the compiler flags every Windows build takes, stock
 included.
 
 The rules for a fix (docs/design.md, Patches that fix SWAT+, and Opt-in fixes for documented SWAT+ bugs): it is tied
@@ -29,7 +32,10 @@ default; and it is dropped from the first SWAT+ release that fixes the bug.
 
 An opt-in fix's TOML key is passed to SWAT+ as a start option (`--routing-fix=...`, `--channel-surface=...`), read
 into a flag in `fortran/bmi_exchange_module.f90` (`exch_msk_daily`, `exch_cha_land`) and saved with a state, so a
-load and a branch go on as the run was made.
+load and a branch go on as the run was made. **So a fix reaches only a run that starts fresh, or from a state saved
+with it on.** A loaded state's setting wins over the config's, without a warning: a state saved by 0.22 or before
+loads with `channel_surface` off, and one saved by 0.17 or before with `routing_fix` off, whatever the config says.
+Turning a fix on for a study that warms up once and loads that state means warming up again with it on.
 
 ## Documented, not fixed
 
@@ -40,12 +46,13 @@ until a study needs one.
 
 ## A new SWAT+ release
 
-1. For each fix above: read the release for the bug (the code lines in its Found in item, and the upstream report's
-   issue if filed). Fixed upstream: drop the patch, keep the TOML key changing nothing, point its tests at stock, and
-   move its row here to a "Fixed upstream" list with the release. Not fixed: rebase the patch on the new sources.
-2. Rebase `exchange/` (0001's hooks, 0005) and `carried-locals.toml` the same way; `windows/` too.
-3. Make `patches/<new tag>/` with the same folders (`./build.sh --tag <new> --patch 62.0.1 --stock` tries the old
+1. Make `patches/<new tag>/` with the same folders (`./build.sh --tag <new> --patch 62.0.1 --stock` tries the old
    patches on a new release first).
+2. Rebase `exchange/` (0001's hooks, 0005), `carried-locals.toml` and `windows/` on the new sources first: the fixes
+   sit on them.
+3. Then each fix above: read the release for the bug (the code lines in its Found in item, and the upstream report's
+   issue if filed). Fixed upstream: drop the patch, keep the TOML key changing nothing, point its tests at stock, and
+   move its row here to a "Fixed upstream" list with the release. Not fixed: rebase the patch, in number order.
 4. Build with `--stock --check --nosave` and run the whole suite, with `-m full` too: the identity tests (default
    off is stock, byte for byte), the balance tests in each fix's tests, the saved-state tests, and
    `tools/build_parity.py` (every file the patches don't touch compiles as stock's).
