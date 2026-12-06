@@ -1606,6 +1606,40 @@ These are worth reporting upstream, separately from the exchange mode:
     channel's storage and outflow when the rating curve gives no depth.
     (Found adding the channel sediment budget, 0.22.0.)
 
+33. A channel takes rain and evaporation on its bankfull footprint
+    (`chl * chw`), which the HRUs already cover, so the footprint's water is
+    counted twice: `sd_channel_sediment3.f90` adds `10 * precip * chl * chw
+    / 10` to the day's inflow (`ht1` and `tsin`) whenever the channel has
+    any, and `ch_rtmusk.f90` takes `evrch * pet * chl * chw` from its
+    storage. A QSWAT+ project's HRUs add up to the watershed. After a dry
+    spell the land holds nearly all of a storm and the channel passes all
+    the rain on it, so the second copy can be most of the storm's
+    streamflow; and since the rain joins the inflow after `flo_in` is
+    printed, a balance of the printed inflow, outflow, seepage, evaporation
+    and storage without `channel_sd_day.txt`'s `precip` shows water made on
+    the day a dry channel first fills. The Muskingum loop, the routing fix,
+    the channel and floodplain split and the carried volumes all close
+    (SWAT+'s own `cha_fp` record, `object.prt`). Rappahannock above
+    Fredericksburg: the channels' footprint is 4,088 ha of 413,152 (1.0%);
+    on 2002-08-28, the first storm after the summer drought (44 mm), 1.92
+    million m3 of rain fell on channels (22.2 m3/s over the day) against
+    19.0 m3/s simulated at the outlet, about the whole excess of the storm's
+    simulated volume over what the land, groundwater and point sources sent.
+    On `Osu_1hru` the channel (9.3 ha on a 10 ha HRU) gets 409,792 m3 of
+    rain in 2010-2012, more than the 389,940 m3 the HRU sends it. Patched,
+    opt in (`channel_surface = "land"`, 0006): the channel takes neither,
+    and the footprint's rain and evaporation are the land's alone.
+    (`tests/test_channel_surface.py`; draft issue in
+    docs/upstream-issue-channel-surface.md.)
+
+34. An `object.prt` row of `hyd_typ` `cha_fp` (a channel's channel and
+    floodplain water balance, `hydno` 10) makes `swift_output.f90` write
+    `ob(iob)%hd_aa(10)` to `SWIFT/object_prt.swf`, past the end of
+    `hd_aa`: the file holds whatever memory did (6.9e-20 in one run, 0 in
+    the next). The daily `cha_fp` file itself is right. Not patched; the
+    tests that print `cha_fp` leave that file out of their comparisons.
+    (Found writing `tests/test_channel_surface.py`.)
+
 Items 7–9 and 12 were found by a study's model build (Nov 6, 2026) and
 confirmed by reading the source. Items 10, 11 and 13–15 were found while
 adding chemistry to the exchange (0.5.0), and item 16 by the nightly
@@ -1616,8 +1650,9 @@ Rappahannock study (Nov 24, 2026), items 22 and 23 while adding the irrigation
 withdrawals (0.14.0), items 24 and 25 while adding irrigation applied from outside
 (0.15.0), item 26 by the Rappahannock study's ET calibration, item 27
 while adding the soil cover (0.16.0), item 28 while adding the water table (0.17.0), item 29
-by the Rappahannock study's routing (Nov 27, 2026), item 30 while testing dated land changes, and
-items 31 and 32 while adding the channel sediment budget (0.22.0).
+by the Rappahannock study's routing (Nov 27, 2026), item 30 while testing dated land changes,
+items 31 and 32 while adding the channel sediment budget (0.22.0), item 33 by the
+Rappahannock study's storm volumes after dry spells (Dec 6, 2026), and item 34 while testing its fix.
 
 ### Patches that fix SWAT+
 
