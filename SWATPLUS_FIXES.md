@@ -1,0 +1,53 @@
+# swatplus-bmi's fixes to SWAT+
+
+Where to go when SWAT+ changes. swatplus-bmi builds SWAT+ from a tagged release plus patches, kept in two folders
+per release:
+
+- `patches/<tag>/exchange/`: the wrapper's own changes, the exchange hooks. They add pauses, reads and inputs and
+  change nothing SWAT+ computes.
+- `patches/<tag>/fixes/`: fixes to SWAT+ itself, one patch per bug. Each is listed below with the bug, its upstream
+  report, how it's turned on, its tests and when it goes.
+
+`build.sh` applies both folders as one sequence, in the order of their numbers (a patch's number says what it
+applies on top of), after `patches/<tag>/carried-locals.toml` and the generated reads and state serializer. The stock
+build (`--stock`) takes none of them. `patches/<tag>/windows/` is the compiler flags every Windows build takes, stock
+included.
+
+The rules for a fix (docs/design.md, Patches that fix SWAT+, and Opt-in fixes for documented SWAT+ bugs): it is tied
+to a bug documented in docs/design.md, Found in SWAT+ 62.0.1, with an upstream report drafted; every change in it is
+marked `swatplus-bmi`; a fix where stock gives a result a model could use is opt in, with stock (byte for byte) the
+default; and it is dropped from the first SWAT+ release that fixes the bug.
+
+## The fixes (SWAT+ 62.0.1)
+
+| Patch | Bug (Found in SWAT+ 62.0.1) | SWAT+ code | On | Upstream report | Tests | Remove when |
+|---|---|---|---|---|---|---|
+| [`fixes/0002-wallo-withdraw-duty.patch`](patches/62.0.1/fixes/0002-wallo-withdraw-duty.patch) (0.14.0) | Item 21: a place of use's duty is read with a list position and a point of diversion's number, so places of use past the file's first point of diversion withdraw nothing, or a stray value | `wallo_withdraw.f90` | Always: stock reads past the end of an array | [draft](docs/upstream-issue-wallo-withdraw.md), not yet filed | `tests/test_allocation.py` (the two place of use tests) | `wallo_withdraw` reads `pou(pou_num)%pod(pod_num)%duty` |
+| [`fixes/0003-irrigate-channel-tot-stor.patch`](patches/62.0.1/fixes/0003-irrigate-channel-tot-stor.patch) (0.14.0) | Item 22: irrigation from a channel cuts `ch_stor`, which the routing overwrites from `tot_stor`, so the channel never loses the water | `actions.f90`, `wet_irrp.f90` | Always: stock makes water | [draft](docs/upstream-issue-irrigate-channel.md), not yet filed | `tests/test_irrigation.py` (`test_the_channel_loses_what_it_gives`, `test_a_paddy_takes_from_its_channel`) | the irrigation's take reaches `tot_stor` |
+| [`fixes/0004-muskingum-daily-opt-in.patch`](patches/62.0.1/fixes/0004-muskingum-daily-opt-in.patch) (0.18.0) | Item 29: Muskingum routing (`rte_cha` 1) on a daily step runs one step with a substep's coefficients, about 0.63 day per reach whatever K | `ch_rtmusk.f90`, `sd_channel_control3.f90` | `routing_fix = "muskingum_daily"` | [draft](docs/upstream-issue-muskingum-daily.md), not yet filed | `tests/test_routing_fix.py` | SWAT+ keeps the substeps on a daily step and counts lateral and tile flow once in `tsin` |
+| [`fixes/0006-channel-surface-opt-in.patch`](patches/62.0.1/fixes/0006-channel-surface-opt-in.patch) (Unreleased) | Item 33: a channel takes rain and evaporation on its bankfull footprint, which the HRUs already cover, so the footprint's water is counted twice | `sd_channel_sediment3.f90`, `ch_rtmusk.f90` | `channel_surface = "land"` | [draft](docs/upstream-issue-channel-surface.md), not yet filed | `tests/test_channel_surface.py` | SWAT+ counts the footprint once |
+
+An opt-in fix's TOML key is passed to SWAT+ as a start option (`--routing-fix=...`, `--channel-surface=...`), read
+into a flag in `fortran/bmi_exchange_module.f90` (`exch_msk_daily`, `exch_cha_land`) and saved with a state, so a
+load and a branch go on as the run was made.
+
+## Documented, not fixed
+
+The other SWAT+ bugs found are in docs/design.md, [Found in SWAT+ 62.0.1](docs/design.md#found-in-swat-6201) (34
+items, each with the code lines and how it was found), with upstream reports drafted in `docs/upstream-issue-*.md`.
+Some are pinned by a test that fails when SWAT+ changes them (the aquifer withdrawal, item 3). They stay unfixed
+until a study needs one.
+
+## A new SWAT+ release
+
+1. For each fix above: read the release for the bug (the code lines in its Found in item, and the upstream report's
+   issue if filed). Fixed upstream: drop the patch, keep the TOML key changing nothing, point its tests at stock, and
+   move its row here to a "Fixed upstream" list with the release. Not fixed: rebase the patch on the new sources.
+2. Rebase `exchange/` (0001's hooks, 0005) and `carried-locals.toml` the same way; `windows/` too.
+3. Make `patches/<new tag>/` with the same folders (`./build.sh --tag <new> --patch 62.0.1 --stock` tries the old
+   patches on a new release first).
+4. Build with `--stock --check --nosave` and run the whole suite, with `-m full` too: the identity tests (default
+   off is stock, byte for byte), the balance tests in each fix's tests, the saved-state tests, and
+   `tools/build_parity.py` (every file the patches don't touch compiles as stock's).
+5. Read the release for the documented, unfixed bugs: mark the ones it fixes in docs/design.md, and drop their pins.
+6. Update this table, COMPATIBILITY.md and the changelog.

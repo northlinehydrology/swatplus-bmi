@@ -1315,7 +1315,8 @@ been tried.
 
 ## Found in SWAT+ 62.0.1
 
-These are worth reporting upstream, separately from the exchange mode:
+These are worth reporting upstream, separately from the exchange mode. The
+ones swatplus-bmi patches are listed in [SWATPLUS_FIXES.md](../SWATPLUS_FIXES.md).
 
 1. `recall_day.txt` labels the flow column `m^3/s`, but the values are
    m3/day. A daily recall of 86.4 raises channel inflow by 0.001 m3/s.
@@ -1662,6 +1663,10 @@ items 31 and 32 while adding the channel sediment budget (0.22.0), item 33 by th
 Rappahannock study's storm volumes after dry spells (Dec 6, 2026), and item 34 while testing its fix.
 
 ### Patches that fix SWAT+
+
+The fixes are in `patches/62.0.1/fixes/`, apart from the exchange hooks in
+`patches/62.0.1/exchange/`, and [SWATPLUS_FIXES.md](../SWATPLUS_FIXES.md)
+lists them with what to check when SWAT+ releases a new version.
 
 The exchange patch never changes what SWAT+ does. A SWAT+ bug is documented
 above and drafted upstream, and a test pins it, so it fails when SWAT+
