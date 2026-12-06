@@ -330,7 +330,7 @@ def test_held_layers_every_day_stay_in_bounds():
 
 def test_held_layers_and_the_option_go_through_a_save_load_and_branch():
     """Layers held in a run with held_lateral "swat", then a save and a branch: the loaded run
-    (started without the option), the branch and the original keep the flags and the option,
+    (started without the option, going on with the state's), the branch and the original keep the flags and the option,
     and all three finish as the same run."""
     need(EXCHANGE)
     m = started("wt-save", 200, held_lateral="swat")
@@ -341,7 +341,7 @@ def test_held_layers_and_the_option_go_through_a_save_load_and_branch():
     snap = m.save_state(fresh("wt-snap"))
     b = m.branch(fresh("wt-branch"))
     k = started("wt-loaded")
-    k.load_state(snap)
+    k.load_state(snap, settings="state")
     for x in (m, b, k):
         np.testing.assert_array_equal(values(x, HELD), BOTTOM3)
         for _ in range(30):

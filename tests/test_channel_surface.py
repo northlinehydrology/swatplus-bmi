@@ -204,8 +204,8 @@ def test_on_every_day_closes_a_dry_channel_filling_included(rte, fix):
 # -- 4. saved states and branches keep the setting -------------------------------------------------
 
 def test_on_survives_save_load_and_branch():
-    """A state saved with the fix on carries it: loaded by a process started without it, the run
-    goes on fixed, as the unbroken run does."""
+    """A state saved with the fix on carries it: loaded by a process started without it and told
+    to go on with the state's settings, the run goes on fixed, as the unbroken run does."""
     need(EXCHANGE)
     run(config("cs-keep-straight", channel_surface="land"))
     m = SwatPlusBmi()
@@ -218,7 +218,7 @@ def test_on_survives_save_load_and_branch():
     b.finalize()
     n = SwatPlusBmi()
     n.initialize(config("cs-keep-loaded"))
-    n.load_state(snap)
+    n.load_state(snap, settings="state")
     n.update_until(n.get_end_time())
     n.finalize()
     for d in ("cs-keep-branch", "cs-keep-loaded"):

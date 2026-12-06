@@ -221,8 +221,8 @@ def test_on_the_channel_balance_closes_and_lateral_flow_comes_in_once():
 # -- 4. saved states and branches keep the setting ----------------------------------------------
 
 def test_on_survives_save_load_and_branch():
-    """A state saved with the fix on carries it: loaded by a process started without it, the
-    run goes on fixed, as the unbroken run does."""
+    """A state saved with the fix on carries it: loaded by a process started without it and told
+    to go on with the state's settings, the run goes on fixed, as the unbroken run does."""
     need(EXCHANGE)
     straight = RUNS / "rf-keep-straight"
     run(config("rf-keep-straight", codes(1)))
@@ -236,7 +236,7 @@ def test_on_survives_save_load_and_branch():
     b.finalize()
     n = SwatPlusBmi()
     n.initialize(config("rf-keep-loaded", codes(1), fix=None))
-    n.load_state(snap)
+    n.load_state(snap, settings="state")
     n.update_until(n.get_end_time())
     n.finalize()
     for d in ("rf-keep-branch", "rf-keep-loaded"):
