@@ -144,9 +144,13 @@ cp "$HERE"/fortran/*.f90 "$HERE"/fortran/*.c "$WORK/exchange-src/src/"
 "$PYTHON" "$HERE/tools/carried_locals.py" "$PATCHES/carried-locals.toml" "$WORK/exchange-src/src"
 "$PYTHON" "$HERE/tools/gen_reads.py" "$WORK/exchange-src/src" "$WORK/exchange-src/src/bmi_reads_module.f90"
 "$PYTHON" "$HERE/tools/gen_serializer.py" "$WORK/exchange-src/src" "$WORK/exchange-src/src/bmi_state_module.f90"
-for p in "$PATCHES"/*.patch; do
+# the wrapper's own patches (exchange/) and its fixes to SWAT+ (fixes/, listed in
+# SWATPLUS_FIXES.md), one sequence in the order of their numbers, each on the one before
+while IFS= read -r p; do
   patch --quiet -p1 -d "$WORK/exchange-src" < "$p"
-done
+done < <(for p in "$PATCHES"/exchange/*.patch "$PATCHES"/fixes/*.patch; do
+           [ -e "$p" ] && printf '%s\t%s\n' "$(basename "$p")" "$p"
+         done | sort | cut -f2-)
 build "$WORK/exchange-src" "$WORK/exchange-build" "swatplus-$TAG-exchange"
 
 # 3b. the same with array bounds checked: an out-of-bounds write stops with an error

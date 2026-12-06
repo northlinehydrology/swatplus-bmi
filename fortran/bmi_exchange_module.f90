@@ -268,14 +268,14 @@
       real, dimension(:), allocatable :: sat_day
       real, dimension(:), allocatable :: nt_day          !! mm  |groundwater set and not taken, by HRU number
 
-      !! the opt-in fix for SWAT+'s daily Muskingum routing (patches/<tag>/0004, read in
+      !! the opt-in fix for SWAT+'s daily Muskingum routing (patches/<tag>/fixes/0004, read in
       !! ch_rtmusk and sd_channel_control3): on when SWAT+ is started with
       !! --routing-fix=muskingum_daily (routing_fix = "muskingum_daily" in the TOML config).
       !! A saved state and a branch keep it, as they were routed
       logical :: exch_msk_daily = .false.
 
       !! the opt-in fix for the rain and evaporation SWAT+ counts twice on a channel's footprint
-      !! (patches/<tag>/0006, read in sd_channel_sediment3 and ch_rtmusk): on when SWAT+ is
+      !! (patches/<tag>/fixes/0006, read in sd_channel_sediment3 and ch_rtmusk): on when SWAT+ is
       !! started with --channel-surface=land (channel_surface = "land" in the TOML config). The
       !! HRUs cover the whole area, the channels' bankfull footprint included, so with it on the
       !! footprint's rain and evaporation are the land's alone. A saved state and a branch keep it

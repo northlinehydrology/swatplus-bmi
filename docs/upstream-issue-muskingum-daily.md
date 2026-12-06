@@ -1,7 +1,7 @@
 # Draft issue for swat-model/swatplus: Muskingum routing on a daily step runs one step with substep coefficients
 
 Draft for Andrew to read, edit and post himself. Not posted. Once it is, its number goes in
-README.md, docs/design.md and patches/62.0.1/0004-muskingum-daily-opt-in.patch, and the patch is
+README.md, docs/design.md and patches/62.0.1/fixes/0004-muskingum-daily-opt-in.patch, and the patch is
 dropped from the first SWAT+ release that fixes it.
 
 ---

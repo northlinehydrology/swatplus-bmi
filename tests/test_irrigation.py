@@ -56,7 +56,7 @@ def test_irrigation_read_is_swats():
 # (scoef, parameters.bsn) halved, so it holds some water some days.
 #
 # In SWAT+ 62.0.1 the water an irrigate action takes from a channel never left the channel; the
-# exchange build fixes that (patches/62.0.1/0003-irrigate-channel-tot-stor.patch,
+# exchange build fixes that (patches/62.0.1/fixes/0003-irrigate-channel-tot-stor.patch,
 # test_the_channel_loses_what_it_gives). From a reservoir it always did.
 
 from datetime import date, timedelta
@@ -213,7 +213,7 @@ def test_the_channel_loses_what_it_gives(irrigated):
     """In SWAT+ 62.0.1 the channel never lost what irrigate took from it: the action cut ch_stor,
     but ch_rtmusk.f90 routes from tot_stor, carried from the day before, and then set ch_stor from
     it again (docs/upstream-issue-irrigate-channel.md). The exchange build fixes it
-    (patches/62.0.1/0003-irrigate-channel-tot-stor.patch)."""
+    (patches/62.0.1/fixes/0003-irrigate-channel-tot-stor.patch)."""
     got, run, _ = irrigated
     base, base_run, _ = step_irrigation(project("Osu_1hru", "Osu_1hru-irr-none", daily=True,
                                                 edit=from_source(0.0)), CH_WB)

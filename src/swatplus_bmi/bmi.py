@@ -135,14 +135,14 @@ class SwatPlusBmi(Bmi):
         ``routing_fix = "muskingum_daily"`` turns on the fix for a SWAT+ 62.0.1 bug in
         Muskingum routing (``rte_cha`` 1) on a daily step, which runs each day as one step with
         a substep's coefficients, so every reach delays about 0.63 day whatever its K
-        (``patches/62.0.1/0004``; docs/design.md). ``"none"``, the default, routes as stock
+        (``patches/62.0.1/fixes/0004``; docs/design.md). ``"none"``, the default, routes as stock
         SWAT+. With ``rte_cha`` 0 or a sub-daily step it changes nothing. A saved state and a
         branch keep the setting they were saved with, as for ``held_lateral``.
 
         ``channel_surface = "land"`` turns on the fix for rain and evaporation SWAT+ 62.0.1 counts
         twice on a channel's footprint: it puts both on the channel's bankfull width times its
         length, which the HRUs already cover, so after a dry spell the doubled rain, all of it
-        reaching the channel, can be most of a storm's streamflow (``patches/62.0.1/0006``;
+        reaching the channel, can be most of a storm's streamflow (``patches/62.0.1/fixes/0006``;
         docs/design.md). With it the footprint's rain and evaporation are the land's alone.
         ``"swat"``, the default, is stock SWAT+. A saved state and a branch keep the setting.
         """
