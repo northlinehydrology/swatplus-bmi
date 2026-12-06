@@ -37,6 +37,9 @@ SWAT+ 62.0.1 (tag)  + patches/62.0.1/0001-*.patch  the exchange hooks: thirteen 
                                                         routing (item 29; routing_fix)
                     + patches/62.0.1/0005-*.patch  an exchange hook: the sediment
                                                         SWAT+'s seepage takes (item 32)
+                    + patches/62.0.1/0006-*.patch  a SWAT+ fix, opt in: rain and evaporation
+                                                        on a channel's footprint counted
+                                                        once (item 33; channel_surface)
                     + fortran/bmi_exchange_module.f90   the exchange mode
                     + fortran/bmi_fork.c                fork for branching, whole reads and
                                                         writes for arrays (Mac, Linux)
@@ -1241,7 +1244,9 @@ The claim is three sentences, and each has its own tests:
    add the mode switched off, branches and saves at the first and last
    days, and branches of branches. `test_routing_fix.py` adds Muskingum
    routing (`rte_cha` 1) with the routing fix off, and on with `rte_cha` 0
-   or an hourly step, where it changes nothing. (On the test projects, which have at most
+   or an hourly step, where it changes nothing; `test_channel_surface.py`
+   the channel surface fix off (unset or `"swat"`) with either routing
+   method. (On the test projects, which have at most
    one place of use and don't irrigate from a channel; one with places of
    use on several channels, or several on one, or irrigation from a channel,
    differs from stock 62.0.1 by the fixes, Patches that fix SWAT+.)
@@ -1679,6 +1684,9 @@ result a model can rely on; the third only when a run asks for it:
 - Item 29, `0004-muskingum-daily-opt-in.patch`: daily Muskingum routing
   delays every reach the same 0.63 day. Opt in, and temporary: Opt-in fixes
   for documented SWAT+ bugs, below.
+- Item 33, `0006-channel-surface-opt-in.patch`: rain and evaporation on a
+  channel's footprint counted twice, on the land and on the channel. Opt
+  in, and temporary, likewise.
 
 The stock comparisons still hold for every test project as shipped, and the
 stock build (`--stock`) stays unpatched.
@@ -1712,6 +1720,7 @@ turns on (Andrew's rule, Nov 27, 2026). Each one:
 | Fix | TOML key | Bug | Upstream report | Removed when |
 |---|---|---|---|---|
 | `0004-muskingum-daily-opt-in.patch` (0.18.0) | `routing_fix = "muskingum_daily"` | Item 29: Muskingum routing (`rte_cha` 1) on a daily step runs one step with a substep's coefficients, about 0.63 day per reach whatever K; Rappahannock study, `SWATPLUS_ISSUES.md` issue 6 | `docs/upstream-issue-muskingum-daily.md`, drafted, not yet filed | SWAT+ keeps the Muskingum substeps on a daily step and counts lateral and tile flow once in `tsin` |
+| `0006-channel-surface-opt-in.patch` (Unreleased) | `channel_surface = "land"` | Item 33: a channel takes rain and evaporation on its bankfull footprint, which the HRUs already cover; after a dry spell the doubled rain is most of a storm's streamflow; Rappahannock study | `docs/upstream-issue-channel-surface.md`, drafted, not yet filed | SWAT+ counts the footprint once (no rain or evaporation on the channel, or the footprint taken out of the HRUs) |
 
 What the fix does: with it on, and only on a daily step with `rte_cha` 1,
 `ch_rtmusk.f90` keeps the substeps, sets the inflow to 0 on a substep with
@@ -1726,6 +1735,20 @@ routed. On `Osu_1hru`'s one 3.4 km channel, a day's pulse has a mean delay
 of 0.64 day at Manning's n 0.05 and 0.69 at 0.10 in stock, and 0.050 and
 0.111 day with the fix; the channel's water balance closes as stock's does
 (`tests/test_routing_fix.py`).
+
+What the channel surface fix does: with it on, `sd_channel_sediment3.f90`
+sets the channel's rain to 0 (so `precip` prints 0 and neither `ht1` nor
+`tsin` grows) and `ch_rtmusk.f90` sets its evaporation to 0, with either
+routing method and either step. SWAT+ is started with
+`--channel-surface=land`, read into `exch_cha_land`. A saved state carries
+it (SWXSTATE-14); a state saved by 0.22 or before loads with it off. On
+`Osu_1hru` each day's channel and floodplain balance (`cha_fp`) closes with
+no rain or evaporation term, a dry channel filling in a storm included,
+with `rte_cha` 1 (routing fix off and on) and 0, and the HRUs and aquifer
+print the same as stock (`tests/test_channel_surface.py`). The other
+correction, rain straight to the channel and the footprint taken out of
+the HRUs, is a build change (each routing unit's HRU areas less its
+channels' bankfull area), left to the study's model build if it wants it.
 
 The always-on fixes (0002 and 0003, above) came first, before this rule.
 They are for bugs where stock gives no result at all (memory past an array,
