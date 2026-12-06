@@ -23,6 +23,15 @@ SWAT+ releases each version supports are in COMPATIBILITY.md.
   `build.sh` applies them as one sequence in the order of their numbers, so the build is the same.
   `SWATPLUS_FIXES.md` lists each fix with its bug, upstream report, setting, tests and removal
   condition, and what to do when SWAT+ releases a new version.
+- A saved state records its run settings, the ones that change what SWAT+ computes (`held_lateral`,
+  `routing_fix`, `channel_surface`), in its folder's `settings.toml`, and a load checks them: a state
+  saved with other settings than the loading run's config is refused (`SettingsMismatch`, naming
+  each setting and both values), with the model left as it was. `load_state(path,
+  settings="state")` (and `set_state`) goes on with the state's. Before, the state's settings
+  silently replaced the config's. A warm start refuses any difference. A state saved by 0.22 or
+  before has no record and reads as stock for every setting, with a warning; SWAT+ refuses one
+  that was run otherwise at the saved day, until a `settings.toml` written into its folder says how
+  it was run. `SwatPlusBmi.settings` gives the settings a run is going on with.
 - The build hash changes, so an executable built by 0.22 is refused: rebuild.
 
 ## 0.22.0 (2026-12-05)

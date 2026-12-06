@@ -30,12 +30,27 @@ default; and it is dropped from the first SWAT+ release that fixes the bug.
 | [`fixes/0004-muskingum-daily-opt-in.patch`](patches/62.0.1/fixes/0004-muskingum-daily-opt-in.patch) (0.18.0) | Item 29: Muskingum routing (`rte_cha` 1) on a daily step runs one step with a substep's coefficients, about 0.63 day per reach whatever K | `ch_rtmusk.f90`, `sd_channel_control3.f90` | `routing_fix = "muskingum_daily"` | [draft](docs/upstream-issue-muskingum-daily.md), not yet filed | `tests/test_routing_fix.py` | SWAT+ keeps the substeps on a daily step and counts lateral and tile flow once in `tsin` |
 | [`fixes/0006-channel-surface-opt-in.patch`](patches/62.0.1/fixes/0006-channel-surface-opt-in.patch) (Unreleased) | Item 33: a channel takes rain and evaporation on its bankfull footprint, which the HRUs already cover, so the footprint's water is counted twice | `sd_channel_sediment3.f90`, `ch_rtmusk.f90` | `channel_surface = "land"` | [draft](docs/upstream-issue-channel-surface.md), not yet filed | `tests/test_channel_surface.py` | SWAT+ counts the footprint once |
 
-An opt-in fix's TOML key is passed to SWAT+ as a start option (`--routing-fix=...`, `--channel-surface=...`), read
-into a flag in `fortran/bmi_exchange_module.f90` (`exch_msk_daily`, `exch_cha_land`) and saved with a state, so a
-load and a branch go on as the run was made. **So a fix reaches only a run that starts fresh, or from a state saved
-with it on.** A loaded state's setting wins over the config's, without a warning: a state saved by 0.22 or before
-loads with `channel_surface` off, and one saved by 0.17 or before with `routing_fix` off, whatever the config says.
-Turning a fix on for a study that warms up once and loads that state means warming up again with it on.
+An opt-in fix's TOML key is a run setting (`src/swatplus_bmi/settings.py`, `SETTINGS`, with `held_lateral`): passed
+to SWAT+ as a start option (`--routing-fix=...`, `--channel-surface=...`), read into a flag in
+`fortran/bmi_exchange_module.f90` (`exch_msk_daily`, `exch_cha_land`), and saved with a state twice, in `state.bin`
+and in the state folder's `settings.toml`. A branch keeps it. **A load compares the state's settings with the loading
+run's config and refuses a difference**, naming each setting and both values, with the model left as it was;
+`load_state(path, settings="state")` goes on with the state's. A warm start (`parameters="own"`) keeps this run's
+settings, so it refuses any difference. At the saved day SWAT+ checks `state.bin`'s flags against the settings it
+was started with and refuses a state run otherwise, so a load never changes a run's settings.
+
+A state saved by 0.22 or before has no `settings.toml` and reads as stock for every setting, with a warning. If it
+was in fact run otherwise (`routing_fix` on, saved by 0.18-0.22), SWAT+ refuses it; write a `settings.toml` into its
+folder saying what it was run with (`routing_fix = "muskingum_daily"`) and load it again. A record without a key,
+saved before the key existed, reads as stock for it.
+
+So a fix reaches a run that starts fresh with it on, or one that loads a state saved with it on. Turning a fix on for
+a study that warms up once and loads that state means warming up again with it on; loading the old state into a run
+configured with the fix is refused, not silently run without it. `tests/test_state_settings.py` holds this.
+
+**A new opt-in fix** adds its key to `SETTINGS` (stock value first, then each value's start option), its flag to
+`fortran/bmi_exchange_module.f90` (the start option, `save_state`, and `read_head`: read into a local, stock for
+states saved before it, and compared with the process's flag), a state version (`state_magic`), and a row above.
 
 ## Documented, not fixed
 
@@ -54,7 +69,9 @@ until a study needs one.
    issue if filed). Fixed upstream: drop the patch, keep the TOML key changing nothing, point its tests at stock, and
    move its row here to a "Fixed upstream" list with the release. Not fixed: rebase the patch, in number order.
 4. Build with `--stock --check --nosave` and run the whole suite, with `-m full` too: the identity tests (default
-   off is stock, byte for byte), the balance tests in each fix's tests, the saved-state tests, and
-   `tools/build_parity.py` (every file the patches don't touch compiles as stock's).
+   off is stock, byte for byte), the balance tests in each fix's tests, the saved-state and run-settings tests
+   (`tests/test_state.py`, `tests/test_state_settings.py`), and `tools/build_parity.py` (every file the patches
+   don't touch compiles as stock's). A fix dropped because SWAT+ fixed the bug keeps its key in `SETTINGS`, so
+   states recorded with it still load.
 5. Read the release for the documented, unfixed bugs: mark the ones it fixes in docs/design.md, and drop their pins.
 6. Update this table, COMPATIBILITY.md and the changelog.

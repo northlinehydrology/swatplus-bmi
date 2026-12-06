@@ -260,6 +260,13 @@ n.load_state("states/warm")                 # carries on from day 1095, as the s
 state = n.get_state()                       # the same as bytes; set_state(state) restores it
 ```
 
+A saved state records the run settings that change what SWAT+ computes (`held_lateral`,
+`routing_fix`, `channel_surface`) in its folder's `settings.toml`. A load checks them against the
+loading run's config and refuses a difference, naming each setting and both values, with the model
+left as it was; `load_state(path, settings="state")` goes on with the state's instead. A state saved
+by 0.22 or before has no record and reads as stock for every setting, with a warning
+([SWATPLUS_FIXES.md](SWATPLUS_FIXES.md)).
+
 A load brings back the saved run's parameters with its storages. To start a run with new parameters
 from a warm-up, `load_state(path, parameters="own")` right after `initialize` keeps this run's
 parameters and takes from the saved state only what the saved run changed after its start-up (a
@@ -776,8 +783,8 @@ BMI 2.0 has no state functions. The wrapper adds `save_state`, `load_state`, `ge
   with none. With it the study's outlet is on the observed day, peak 156 m3/s, daily NSE 0.18 (as
   with `rte_cha` 0), and doubling Manning's n adds a day, as K says it should; stock SWAT+ on an
   hourly step gives the same lag. Off, the default, routes as stock, byte for byte; with `rte_cha`
-  0 or a sub-daily step it changes nothing. A saved state and a branch keep the setting they were
-  made with. It will be removed when SWAT+ fixes the bug (draft report, not yet filed:
+  0 or a sub-daily step it changes nothing. A saved state records the setting and a branch keeps
+  it; a load into a run started otherwise is refused unless told to go on with the state's. It will be removed when SWAT+ fixes the bug (draft report, not yet filed:
   `docs/upstream-issue-muskingum-daily.md`).
 - **A channel takes rain and evaporation on its bankfull footprint in SWAT+ 62.0.1, which the HRUs
   already cover, so the footprint's water is counted twice.** It is about 1% of a watershed, but
@@ -789,7 +796,8 @@ BMI 2.0 has no state functions. The wrapper adds `save_state`, `load_state`, `ge
   the `precip` column. swatplus-bmi has a fix, **off unless asked for** (`channel_surface = "land"`
   in the TOML config; `0006-channel-surface-opt-in.patch`): the channel takes neither, and the
   footprint's rain and evaporation are the land's alone; the HRUs and aquifer don't change. Off,
-  the default, is stock, byte for byte. A saved state and a branch keep the setting. It will be
+  the default, is stock, byte for byte. A saved state records the setting and a branch keeps it, as
+  for the routing fix. It will be
   removed when SWAT+ fixes it (draft report, not yet filed: `docs/upstream-issue-channel-surface.md`).
 - **A paddy's scheduled irrigation (`irrp`) applies water only on the operation's day in SWAT+
   62.0.1.** SWAT+ zeroes the irrigation efficiency every day and only the `irrp` operation sets it,
