@@ -37,6 +37,9 @@ SWAT+ 62.0.1 (tag)  + patches/62.0.1/0001-*.patch  the exchange hooks: thirteen 
                                                         routing (item 29; routing_fix)
                     + patches/62.0.1/0005-*.patch  an exchange hook: the sediment
                                                         SWAT+'s seepage takes (item 32)
+                    + patches/62.0.1/0006-*.patch  a SWAT+ fix, opt in: rain and evaporation
+                                                        on a channel's footprint counted
+                                                        once (item 33; channel_surface)
                     + fortran/bmi_exchange_module.f90   the exchange mode
                     + fortran/bmi_fork.c                fork for branching, whole reads and
                                                         writes for arrays (Mac, Linux)
@@ -1241,7 +1244,9 @@ The claim is three sentences, and each has its own tests:
    add the mode switched off, branches and saves at the first and last
    days, and branches of branches. `test_routing_fix.py` adds Muskingum
    routing (`rte_cha` 1) with the routing fix off, and on with `rte_cha` 0
-   or an hourly step, where it changes nothing. (On the test projects, which have at most
+   or an hourly step, where it changes nothing; `test_channel_surface.py`
+   the channel surface fix off (unset or `"swat"`) with either routing
+   method. (On the test projects, which have at most
    one place of use and don't irrigate from a channel; one with places of
    use on several channels, or several on one, or irrigation from a channel,
    differs from stock 62.0.1 by the fixes, Patches that fix SWAT+.)
@@ -1606,6 +1611,40 @@ These are worth reporting upstream, separately from the exchange mode:
     channel's storage and outflow when the rating curve gives no depth.
     (Found adding the channel sediment budget, 0.22.0.)
 
+33. A channel takes rain and evaporation on its bankfull footprint
+    (`chl * chw`), which the HRUs already cover, so the footprint's water is
+    counted twice: `sd_channel_sediment3.f90` adds `10 * precip * chl * chw
+    / 10` to the day's inflow (`ht1` and `tsin`) whenever the channel has
+    any, and `ch_rtmusk.f90` takes `evrch * pet * chl * chw` from its
+    storage. A QSWAT+ project's HRUs add up to the watershed. After a dry
+    spell the land holds nearly all of a storm and the channel passes all
+    the rain on it, so the second copy can be most of the storm's
+    streamflow; and since the rain joins the inflow after `flo_in` is
+    printed, a balance of the printed inflow, outflow, seepage, evaporation
+    and storage without `channel_sd_day.txt`'s `precip` shows water made on
+    the day a dry channel first fills. The Muskingum loop, the routing fix,
+    the channel and floodplain split and the carried volumes all close
+    (SWAT+'s own `cha_fp` record, `object.prt`). Rappahannock above
+    Fredericksburg: the channels' footprint is 4,088 ha of 413,152 (1.0%);
+    on 2002-08-28, the first storm after the summer drought (44 mm), 1.92
+    million m3 of rain fell on channels (22.2 m3/s over the day) against
+    19.0 m3/s simulated at the outlet, about the whole excess of the storm's
+    simulated volume over what the land, groundwater and point sources sent.
+    On `Osu_1hru` the channel (9.3 ha on a 10 ha HRU) gets 409,792 m3 of
+    rain in 2010-2012, more than the 389,940 m3 the HRU sends it. Patched,
+    opt in (`channel_surface = "land"`, 0006): the channel takes neither,
+    and the footprint's rain and evaporation are the land's alone.
+    (`tests/test_channel_surface.py`; draft issue in
+    docs/upstream-issue-channel-surface.md.)
+
+34. An `object.prt` row of `hyd_typ` `cha_fp` (a channel's channel and
+    floodplain water balance, `hydno` 10) makes `swift_output.f90` write
+    `ob(iob)%hd_aa(10)` to `SWIFT/object_prt.swf`, past the end of
+    `hd_aa`: the file holds whatever memory did (6.9e-20 in one run, 0 in
+    the next). The daily `cha_fp` file itself is right. Not patched; the
+    tests that print `cha_fp` leave that file out of their comparisons.
+    (Found writing `tests/test_channel_surface.py`.)
+
 Items 7–9 and 12 were found by a study's model build (Nov 6, 2026) and
 confirmed by reading the source. Items 10, 11 and 13–15 were found while
 adding chemistry to the exchange (0.5.0), and item 16 by the nightly
@@ -1616,8 +1655,9 @@ Rappahannock study (Nov 24, 2026), items 22 and 23 while adding the irrigation
 withdrawals (0.14.0), items 24 and 25 while adding irrigation applied from outside
 (0.15.0), item 26 by the Rappahannock study's ET calibration, item 27
 while adding the soil cover (0.16.0), item 28 while adding the water table (0.17.0), item 29
-by the Rappahannock study's routing (Nov 27, 2026), item 30 while testing dated land changes, and
-items 31 and 32 while adding the channel sediment budget (0.22.0).
+by the Rappahannock study's routing (Nov 27, 2026), item 30 while testing dated land changes,
+items 31 and 32 while adding the channel sediment budget (0.22.0), item 33 by the
+Rappahannock study's storm volumes after dry spells (Dec 6, 2026), and item 34 while testing its fix.
 
 ### Patches that fix SWAT+
 
@@ -1644,6 +1684,9 @@ result a model can rely on; the third only when a run asks for it:
 - Item 29, `0004-muskingum-daily-opt-in.patch`: daily Muskingum routing
   delays every reach the same 0.63 day. Opt in, and temporary: Opt-in fixes
   for documented SWAT+ bugs, below.
+- Item 33, `0006-channel-surface-opt-in.patch`: rain and evaporation on a
+  channel's footprint counted twice, on the land and on the channel. Opt
+  in, and temporary, likewise.
 
 The stock comparisons still hold for every test project as shipped, and the
 stock build (`--stock`) stays unpatched.
@@ -1677,6 +1720,7 @@ turns on (Andrew's rule, Nov 27, 2026). Each one:
 | Fix | TOML key | Bug | Upstream report | Removed when |
 |---|---|---|---|---|
 | `0004-muskingum-daily-opt-in.patch` (0.18.0) | `routing_fix = "muskingum_daily"` | Item 29: Muskingum routing (`rte_cha` 1) on a daily step runs one step with a substep's coefficients, about 0.63 day per reach whatever K; Rappahannock study, `SWATPLUS_ISSUES.md` issue 6 | `docs/upstream-issue-muskingum-daily.md`, drafted, not yet filed | SWAT+ keeps the Muskingum substeps on a daily step and counts lateral and tile flow once in `tsin` |
+| `0006-channel-surface-opt-in.patch` (Unreleased) | `channel_surface = "land"` | Item 33: a channel takes rain and evaporation on its bankfull footprint, which the HRUs already cover; after a dry spell the doubled rain is most of a storm's streamflow; Rappahannock study | `docs/upstream-issue-channel-surface.md`, drafted, not yet filed | SWAT+ counts the footprint once (no rain or evaporation on the channel, or the footprint taken out of the HRUs) |
 
 What the fix does: with it on, and only on a daily step with `rte_cha` 1,
 `ch_rtmusk.f90` keeps the substeps, sets the inflow to 0 on a substep with
@@ -1691,6 +1735,20 @@ routed. On `Osu_1hru`'s one 3.4 km channel, a day's pulse has a mean delay
 of 0.64 day at Manning's n 0.05 and 0.69 at 0.10 in stock, and 0.050 and
 0.111 day with the fix; the channel's water balance closes as stock's does
 (`tests/test_routing_fix.py`).
+
+What the channel surface fix does: with it on, `sd_channel_sediment3.f90`
+sets the channel's rain to 0 (so `precip` prints 0 and neither `ht1` nor
+`tsin` grows) and `ch_rtmusk.f90` sets its evaporation to 0, with either
+routing method and either step. SWAT+ is started with
+`--channel-surface=land`, read into `exch_cha_land`. A saved state carries
+it (SWXSTATE-14); a state saved by 0.22 or before loads with it off. On
+`Osu_1hru` each day's channel and floodplain balance (`cha_fp`) closes with
+no rain or evaporation term, a dry channel filling in a storm included,
+with `rte_cha` 1 (routing fix off and on) and 0, and the HRUs and aquifer
+print the same as stock (`tests/test_channel_surface.py`). The other
+correction, rain straight to the channel and the footprint taken out of
+the HRUs, is a build change (each routing unit's HRU areas less its
+channels' bankfull area), left to the study's model build if it wants it.
 
 The always-on fixes (0002 and 0003, above) came first, before this rule.
 They are for bugs where stock gives no result at all (memory past an array,

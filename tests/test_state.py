@@ -192,11 +192,33 @@ def _at_outflow_share(data):
     return off, nc, nsp, nrec
 
 
+def as_0_22(snap):
+    """Rewrite a saved state as swatplus-bmi 0.22 wrote it (SWXSTATE-13): the same layout
+    without the channel surface option (exch_cha_land, a 4-byte logical), which follows the
+    channels' sediment taken."""
+    import struct
+    p = snap / "state.bin"
+    data = bytearray(p.read_bytes())
+    assert data[:16] == b"SWXSTATE-14".ljust(16) and data[-16:] == b"SWXSTATE-14".ljust(16)
+    off, nc, nsp, nrec = _at_outflow_share(data)
+    off += 4 + 4 * nc * (3 + nsp)                            # chf_frc, chf_on, chf_day, chm_take
+    nf, n = struct.unpack_from("<ii", data, off)
+    assert (nf, n) == (14, nrec)                             # the point source fields' record
+    off += 8 + 8 * nf * nrec
+    assert struct.unpack_from("<i", data, off)[0] == nc      # the channels' sediment taken
+    off += 4 + 36 * nc
+    assert struct.unpack_from("<i", data, off)[0] in (0, 1)  # the channel surface option
+    del data[off:off + 4]
+    data[:16] = data[-16:] = b"SWXSTATE-13".ljust(16)
+    p.write_bytes(bytes(data))
+
+
 def as_0_21(snap):
-    """Rewrite a saved state as swatplus-bmi 0.21 wrote it (SWXSTATE-12): the same layout
+    """Rewrite a saved state as swatplus-bmi 0.21 wrote it (SWXSTATE-12): the 0.22 layout
     without the record of a point source's other fields (rcf_flo, rcf_on) and the channels'
     sediment taken (chs_seep, chs_take), which follow the outflow share's record."""
     import struct
+    as_0_22(snap)
     p = snap / "state.bin"
     data = bytearray(p.read_bytes())
     assert data[:16] == b"SWXSTATE-13".ljust(16) and data[-16:] == b"SWXSTATE-13".ljust(16)
@@ -395,6 +417,32 @@ def test_a_state_saved_by_0_15_loads_with_no_cover_set(tmp_path):
         n.update_until(n.get_end_time())
         n.finalize()
     assert differences(RUNS / "Osu_1hru-st-015-v11", RUNS / "Osu_1hru-st-015-v8") == []
+
+
+def test_a_state_saved_by_0_22_loads_with_the_channels_rain_as_stock(tmp_path):
+    """0.23 adds the channel surface option to a saved state (SWXSTATE-14) and changes nothing
+    else in it, so a 0.22 state (SWXSTATE-13) loads with the channels taking rain and
+    evaporation as SWAT+ does: the run carries on as from the same state saved by 0.23, every
+    output file byte for byte."""
+    import shutil
+    from test_irrigation import from_source
+    need(EXCHANGE)
+    m = SwatPlusBmi()
+    m.initialize(str(project("Osu_1hru", "Osu_1hru-st-022-a", daily=True, edit=from_source())))
+    m.update_until(2000)
+    snap = m.save_state(tmp_path / "v14")
+    m.finalize()
+    old = tmp_path / "v13"
+    shutil.copytree(snap, old)
+    as_0_22(old)
+    for name, state in (("v14", snap), ("v13", old)):
+        n = SwatPlusBmi()
+        n.initialize(str(project("Osu_1hru", f"Osu_1hru-st-022-{name}", daily=True, edit=from_source())))
+        n.load_state(state)
+        assert n.get_current_time() == 2000
+        n.update_until(n.get_end_time())
+        n.finalize()
+    assert differences(RUNS / "Osu_1hru-st-022-v14", RUNS / "Osu_1hru-st-022-v13") == []
 
 
 def test_a_state_saved_by_0_21_loads_with_no_point_source_field_set(tmp_path):

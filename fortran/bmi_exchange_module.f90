@@ -86,7 +86,8 @@
       public :: exch_on, exch_open, exch_start, exch_pause, exch_apply, exch_record, exch_end,     &
                 exch_channel, exch_channel_in, exch_channel_cs, exch_hru_soil, exch_hru_gwsoil,   &
                 exch_hru_gwsoil_mass, exch_res_in, exch_res, exch_irr_take, exch_hru_irr,   &
-                exch_hru_cover, exch_hru_held, exch_hru_satex, exch_msk_daily, exch_channel_seep
+                exch_hru_cover, exch_hru_held, exch_hru_satex, exch_msk_daily, exch_channel_seep,   &
+                exch_cha_land
 
       logical :: exch_on = .false.        !! exchange mode is on
       integer :: cmd_unit = input_unit    !! commands in
@@ -100,8 +101,9 @@
       logical :: ended = .false.          !! the simulation has ended (exch_end)
       integer, parameter :: unit_max = 1000000   !! highest unit number branch looks at
       character(len=80) :: paused_line = ""      !! the last @paused reply
-      character(len=16), parameter :: state_magic = "SWXSTATE-13"
-      !! states saved by 0.21 (SWXSTATE-12) load too, without a point source's other fields
+      character(len=16), parameter :: state_magic = "SWXSTATE-14"
+      !! states saved by 0.22 (SWXSTATE-13) load too, without the channel surface option
+      !! (exch_cha_land), which loads as "swat", SWAT+'s own; states saved by 0.21 (SWXSTATE-12) load too, without a point source's other fields
       !! (rcf_*), which load as nothing set; states saved by 0.18-0.20 (SWXSTATE-11) load too,
       !! without those or the outflow taken (chf_*), which load as nothing set and nothing taken; and states saved by 0.17 (SWXSTATE-10), 0.16 (SWXSTATE-9), 0.15 (SWXSTATE-8), 0.14 (SWXSTATE-7) and 0.13
       !! (SWXSTATE-6) load too: 10 is this layout without the routing fix (exch_msk_daily, which
@@ -109,6 +111,7 @@
       !! sat_day), 8 without the soil cover (cov_*) as well, 7 without the irrigation applied
       !! from outside (ira_*) as well, and 6 without the irrigation withdrawals (irr_*) as
       !! well, which load as zero, or as nothing set
+      character(len=16), parameter :: state_magic_13 = "SWXSTATE-13"
       character(len=16), parameter :: state_magic_12 = "SWXSTATE-12"
       character(len=16), parameter :: state_magic_11 = "SWXSTATE-11"
       character(len=16), parameter :: state_magic_10 = "SWXSTATE-10"
@@ -270,6 +273,13 @@
       !! --routing-fix=muskingum_daily (routing_fix = "muskingum_daily" in the TOML config).
       !! A saved state and a branch keep it, as they were routed
       logical :: exch_msk_daily = .false.
+
+      !! the opt-in fix for the rain and evaporation SWAT+ counts twice on a channel's footprint
+      !! (patches/<tag>/0006, read in sd_channel_sediment3 and ch_rtmusk): on when SWAT+ is
+      !! started with --channel-surface=land (channel_surface = "land" in the TOML config). The
+      !! HRUs cover the whole area, the channels' bankfull footprint included, so with it on the
+      !! footprint's rain and evaporation are the land's alone. A saved state and a branch keep it
+      logical :: exch_cha_land = .false.
 
       !! the catalog: the water variables, the chemistry variables, one per species, then
       !! every column of the daily output records, then a point source's other fields, then
@@ -471,6 +481,8 @@
         if (trim(arg) == "--held-lateral=none") held_lat = .false.
         if (trim(arg) == "--routing-fix=muskingum_daily") exch_msk_daily = .true.
         if (trim(arg) == "--routing-fix=none") exch_msk_daily = .false.
+        if (trim(arg) == "--channel-surface=land") exch_cha_land = .true.
+        if (trim(arg) == "--channel-surface=swat") exch_cha_land = .false.
       end do
       if (.not. exch_on) return
 
@@ -2016,6 +2028,7 @@
       write (u) size(chf_frc), chf_frc, chf_on, chf_day, chm_take
       write (u) n_rcf, size(rcf_flo,2), rcf_flo, rcf_on
       write (u) size(chs_seep), chs_seep, chs_take, chs_bud
+      write (u) exch_cha_land
       call save_units (u, run_dir)
       call swx_state_save (u)
       write (u) state_magic
@@ -2139,7 +2152,8 @@
       end if
       read (u, iostat=ios) magic, digest, load_day
       close (u)
-      if (ios /= 0 .or. (magic /= state_magic .and. magic /= state_magic_12 .and. magic /= state_magic_11 .and.     &
+      if (ios /= 0 .or. (magic /= state_magic .and. magic /= state_magic_13 .and. magic /= state_magic_12 .and.     &
+          magic /= state_magic_11 .and.                                                                            &
           magic /= state_magic_10 .and. magic /= state_magic_9 .and.                                                &
           magic /= state_magic_8 .and. magic /= state_magic_7 .and. magic /= state_magic_6)) then
         call reply ("@error not a saved SWAT+ state: " // path)
@@ -2374,7 +2388,8 @@
         end if
         read (u) hly_held, held_lat, sat_day, nt_day
       end if
-      if (magic == state_magic .or. magic == state_magic_12 .or. magic == state_magic_11) then
+      if (magic == state_magic .or. magic == state_magic_13 .or. magic == state_magic_12 .or.       &
+          magic == state_magic_11) then
         read (u) exch_msk_daily
       else
         !! saved by 0.17 or before: routed as stock (the substeps a daily Muskingum run
@@ -2411,7 +2426,7 @@
         error stop 7
       end if
       read (u) chm_flo, chm_on, chm_day, chm_wait, rcm_flo, rcm_on
-      if (magic == state_magic .or. magic == state_magic_12) then
+      if (magic == state_magic .or. magic == state_magic_13 .or. magic == state_magic_12) then
         read (u) n
         if (n /= size(chf_frc)) then
           call reply ("@error the saved state has a different number of channels")
@@ -2422,7 +2437,7 @@
         !! saved by 0.20 or before, when no share of the outflow could be taken: none is set or taken
         chf_frc = 0.; chf_on = .false.; chf_day = 0.; chm_take = 0.
       end if
-      if (magic == state_magic) then
+      if (magic == state_magic .or. magic == state_magic_13) then
         read (u) n, k
         if (n /= n_rcf .or. k /= size(rcf_flo,2)) then
           call reply ("@error the saved state has a different number of point sources")
@@ -2441,6 +2456,12 @@
         rcf_flo = 0.; rcf_on = .false.
         !! and before a channel's sediment budget was kept: nothing taken the day saved
         chs_seep = 0.; chs_take = 0.; chs_bud = 0.
+      end if
+      if (magic == state_magic) then
+        read (u) exch_cha_land
+      else
+        !! saved by 0.22 or before: the channels took rain and evaporation as SWAT+ does, and go on that way
+        exch_cha_land = .false.
       end if
       call read_units (u)
 

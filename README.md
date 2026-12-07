@@ -224,6 +224,7 @@ run_dir = "runs/scenario-a"            # copied from project, then run there
 executable = "bin/swatplus-62.0.1-exchange"   # optional
 held_lateral = "none"                  # optional: lateral flow from held layers, "none" or "swat"
 routing_fix = "none"                   # optional: "muskingum_daily" fixes daily Muskingum (Gotchas)
+channel_surface = "swat"               # optional: "land" counts rain on a channel's footprint once (Gotchas)
 ```
 
 ### Same-day feedback
@@ -778,6 +779,18 @@ BMI 2.0 has no state functions. The wrapper adds `save_state`, `load_state`, `ge
   0 or a sub-daily step it changes nothing. A saved state and a branch keep the setting they were
   made with. It will be removed when SWAT+ fixes the bug (draft report, not yet filed:
   `docs/upstream-issue-muskingum-daily.md`).
+- **A channel takes rain and evaporation on its bankfull footprint in SWAT+ 62.0.1, which the HRUs
+  already cover, so the footprint's water is counted twice.** It is about 1% of a watershed, but
+  after a dry spell the land holds nearly all of a storm while the channel passes all the rain on
+  it, so the second copy can be most of the storm's streamflow: on the Rappahannock above
+  Fredericksburg, 1.92 million m3 fell on the channels on 2002-08-28, more than the day's simulated
+  flow at the outlet. The rain joins the inflow after `flo_in` is printed, so a balance of a
+  channel's printed record finds water made on the day a dry channel first fills unless it adds
+  the `precip` column. swatplus-bmi has a fix, **off unless asked for** (`channel_surface = "land"`
+  in the TOML config; `0006-channel-surface-opt-in.patch`): the channel takes neither, and the
+  footprint's rain and evaporation are the land's alone; the HRUs and aquifer don't change. Off,
+  the default, is stock, byte for byte. A saved state and a branch keep the setting. It will be
+  removed when SWAT+ fixes it (draft report, not yet filed: `docs/upstream-issue-channel-surface.md`).
 - **A paddy's scheduled irrigation (`irrp`) applies water only on the operation's day in SWAT+
   62.0.1.** SWAT+ zeroes the irrigation efficiency every day and only the `irrp` operation sets it,
   so on every later day the paddy takes its water from its source and applies none of it. The
@@ -895,13 +908,15 @@ close: before a gain goes into a channel's transfer, the wrapper allocates the t
 constituent arrays, which SWAT+ 62.0.1 forgets; they stay zero, so no value changes, but without
 them the gain would stop the run.) Problems in SWAT+ are documented
 here and drafted as SWAT+ issues (`docs/upstream-issue-*.md`), and any workaround belongs in the
-model setup, not in the patch. A fix is a separate patch with its own name, and there are three,
+model setup, not in the patch. A fix is a separate patch with its own name, and there are four,
 where stock 62.0.1 has no result to stay faithful to (Gotchas):
 `patches/62.0.1/0002-wallo-withdraw-duty.patch`, for places of use, whose demand stock reads past
 the end of an array; and `patches/62.0.1/0003-irrigate-channel-tot-stor.patch`, for irrigation
-from a channel, whose water stock never takes out of the channel; and, only when a run asks for it
-(`routing_fix`), `patches/62.0.1/0004-muskingum-daily-opt-in.patch`, for Muskingum routing on a
-daily step, which stock runs with a substep's coefficients. Fixes like that last one are opt in,
+from a channel, whose water stock never takes out of the channel; and, only when a run asks for
+them, `patches/62.0.1/0004-muskingum-daily-opt-in.patch` (`routing_fix`), for Muskingum routing on a
+daily step, which stock runs with a substep's coefficients, and (`channel_surface`)
+`patches/62.0.1/0006-channel-surface-opt-in.patch`, for rain and evaporation on a channel's
+footprint, which stock counts on the land too. Fixes like those last two are opt in,
 tied to a documented SWAT+ bug with its upstream report, made only when a study needs them, and
 removed when SWAT+ fixes the bug (docs/design.md, Opt-in fixes for documented SWAT+ bugs, lists
 each one and its removal condition). The stock build (`--stock`)

@@ -117,6 +117,7 @@ class SwatPlusBmi(Bmi):
             executable = "bin/swatplus-62.0.1-exchange"   # optional
             held_lateral = "none"            # optional: "none" or "swat"
             routing_fix = "none"             # optional: "none" or "muskingum_daily"
+            channel_surface = "swat"         # optional: "swat" or "land"
 
             [[parameter]]                    # optional, any number; needs run_dir
             name = "cn2"
@@ -137,6 +138,13 @@ class SwatPlusBmi(Bmi):
         (``patches/62.0.1/0004``; docs/design.md). ``"none"``, the default, routes as stock
         SWAT+. With ``rte_cha`` 0 or a sub-daily step it changes nothing. A saved state and a
         branch keep the setting they were saved with, as for ``held_lateral``.
+
+        ``channel_surface = "land"`` turns on the fix for rain and evaporation SWAT+ 62.0.1 counts
+        twice on a channel's footprint: it puts both on the channel's bankfull width times its
+        length, which the HRUs already cover, so after a dry spell the doubled rain, all of it
+        reaching the channel, can be most of a storm's streamflow (``patches/62.0.1/0006``;
+        docs/design.md). With it the footprint's rain and evaporation are the land's alone.
+        ``"swat"``, the default, is stock SWAT+. A saved state and a branch keep the setting.
         """
         if config_file is None:
             raise ValueError("initialize needs a SWAT+ project folder or a TOML config file")
@@ -169,8 +177,12 @@ class SwatPlusBmi(Bmi):
         routing_fix = cfg.get("routing_fix", "none")
         if routing_fix not in ("none", "muskingum_daily"):
             raise ValueError(f'routing_fix is "none" or "muskingum_daily", not {routing_fix!r}')
+        channel_surface = cfg.get("channel_surface", "swat")
+        if channel_surface not in ("swat", "land"):
+            raise ValueError(f'channel_surface is "swat" or "land", not {channel_surface!r}')
         options = (("--held-lateral=swat",) if held_lateral == "swat" else ()) + \
-                  (("--routing-fix=muskingum_daily",) if routing_fix == "muskingum_daily" else ())
+                  (("--routing-fix=muskingum_daily",) if routing_fix == "muskingum_daily" else ()) + \
+                  (("--channel-surface=land",) if channel_surface == "land" else ())
         exe = find_executable(cfg.get("executable") and str((base / cfg["executable"])))
         self._x = Exchange(exe, run_dir, options)
         cat = self._x.catalog

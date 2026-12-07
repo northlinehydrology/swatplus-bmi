@@ -3,6 +3,23 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
+## Unreleased
+
+- An opt-in fix for rain and evaporation SWAT+ 62.0.1 counts twice on a channel's footprint:
+  `channel_surface = "land"` in the TOML config (`patches/62.0.1/0006-channel-surface-opt-in.patch`).
+  SWAT+ puts both on a channel's bankfull width times its length, which the HRUs already cover;
+  after a dry spell the doubled rain, all of it reaching the channel, can be most of a storm's
+  streamflow (Rappahannock above Fredericksburg, 2002-08-28: 1.92 million m3 on the channels,
+  more than the day's simulated outlet flow). With it the channel takes neither, and the
+  footprint's rain and evaporation are the land's alone; the HRUs and aquifers don't change.
+  `"swat"`, the default, is stock, byte for byte. A balance of a channel's printed record that
+  leaves out `channel_sd`'s `precip` finds water made on the day a dry channel first fills; it is
+  this rain, not the routing (docs/design.md, Found in SWAT+ 62.0.1, item 33; draft upstream
+  report `docs/upstream-issue-channel-surface.md`).
+- Saved states are `SWXSTATE-14`, carrying the channel surface setting; 0.22's `SWXSTATE-13`
+  loads with it off, as it ran. A warm start (`merge`) needs a state saved by this release.
+- The build hash changes, so an executable built by 0.22 is refused: rebuild.
+
 ## 0.22.0 (2026-12-05)
 
 - The rest of a point source's daily record settable, beside its flow, nitrate, soluble P and

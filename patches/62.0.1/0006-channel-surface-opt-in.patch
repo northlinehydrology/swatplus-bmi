@@ -1,0 +1,53 @@
+SWAT+ 62.0.1 mass balance fix, opt in: off unless a run asks for it (channel_surface = "land" in
+the TOML config, which starts SWAT+ with --channel-surface=land), so by default the exchange
+build takes rain and evaporation on a channel exactly as stock. SWAT+ puts both on a channel's
+bankfull footprint (chl * chw): sd_channel_sediment3.f90 adds 10 * precip * chl * chw / 10 to
+the day's inflow (ht1 and tsin) whenever the channel has inflow, and ch_rtmusk.f90 takes
+evrch * pet * chl * chw from its storage. The HRUs already cover the whole area, the channels'
+footprint included (a QSWAT+ project's HRUs add up to the watershed), so the footprint gets its
+rain and evaporation twice: on the land, and again on the channel. After a dry spell the land
+yields little of a storm and the channel all of what falls on it, so the doubled rain can be
+most of the storm's streamflow. With the fix the channel takes neither, and the footprint's rain
+and evaporation are the land's alone. To be removed once SWAT+ fixes it upstream.
+docs/upstream-issue-channel-surface.md; tests/test_channel_surface.py.
+
+diff --git a/src/ch_rtmusk.f90 b/src/ch_rtmusk.f90
+--- a/src/ch_rtmusk.f90
++++ b/src/ch_rtmusk.f90
+@@ -23,6 +23,7 @@
+       use water_body_module
+       use conditional_module
+       use bmi_exchange_module, only : exch_msk_daily   !! swatplus-bmi: routing_fix = "muskingum_daily"
++      use bmi_exchange_module, only : exch_cha_land    !! swatplus-bmi: channel_surface = "land"
+       
+       implicit none
+       
+@@ -227,6 +228,8 @@
+         iwst = ob(icmd)%wst
+         !! mm/day * m2 / 1000.
+         evap = bsn_prm%evrch * wst(iwst)%weat%pet * topw / 1000.
++        !! swatplus-bmi channel_surface = "land": the HRUs already evaporate from the channel's footprint
++        if (exch_cha_land) evap = 0.
+         evap = Min(evap, ch_stor(jrch)%flo)
+         rto = evap / ch_stor(jrch)%flo
+         ch_stor(jrch)%flo = (1. - rto) * ch_stor(jrch)%flo
+diff --git a/src/sd_channel_sediment3.f90 b/src/sd_channel_sediment3.f90
+--- a/src/sd_channel_sediment3.f90
++++ b/src/sd_channel_sediment3.f90
+@@ -12,6 +12,7 @@
+       use basin_module, only : bsn_cc
+       use gwflow_module, only : flood_freq
+       use channel_velocity_module
++      use bmi_exchange_module, only : exch_cha_land   !! swatplus-bmi: channel_surface = "land"
+ 
+       implicit none
+ 
+@@ -102,6 +103,8 @@
+       ch_wat_d(ich)%area_ha = sd_ch(ich)%chl * sd_ch(ich)%chw / 10.
+       !! m3 = 10. * mm * ha
+       precip = 10. * wst(iwst)%weat%precip * ch_wat_d(ich)%area_ha
++      !! swatplus-bmi channel_surface = "land": the HRUs already take the rain on the channel's footprint
++      if (exch_cha_land) precip = 0.
+       ch_wat_d(ich)%precip = precip
+       rto = precip / ht1%flo
+       ob(icmd)%tsin(:) = (1. + rto) * ob(icmd)%tsin(:)
