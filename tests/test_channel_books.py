@@ -23,10 +23,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from conftest import EXCHANGE, RUNS, STOCK, fresh, need, project, run_stock
+from conftest import EXCHANGE, RUNS, STOCK, differences, fresh, need, project, run_stock
 from swatplus_bmi import SwatPlusBmi
 from test_allocation import RATE, add_allocation
-from test_channel_surface import YEARS, edit, floodplain, same
+from test_channel_surface import YEARS, edit, floodplain
 
 QIN = "channel_water__volume_inflow_rate"
 QOUT = "channel_water__volume_outflow_rate"
@@ -196,4 +196,4 @@ def test_nothing_changes_what_swat_does():
     m.initialize(cfg)
     m.update_until(m.get_end_time())
     m.finalize()
-    assert same(s, RUNS / "cb-exchange") == []
+    assert differences(s, RUNS / "cb-exchange") == []
