@@ -302,6 +302,20 @@ loss is; the rest flows on. A loss set on the same day comes from what is left. 
 what was taken, for the groundwater model's recharge under the depression. 0 every day is stock
 SWAT+; 1 takes it all.
 
+To close each channel's day yourself (a caller's own mass balance, such as Basin Ledger's channel
+books), read after the day:
+
+    inflow + rain = outflow + evaporation + transmission loss + groundwater loss + share taken
+                    + diversion + irrigation + gain in channel and floodplain storage
+
+with `channel_water__volume_inflow_rate`, `channel_sd:precip` and `channel_sd:evap` (m3; NaN in
+`print.prt`'s skipped years), `channel_water__volume_outflow_rate`,
+`channel_water__transmission_loss_volume_flow_rate`, the exchange when negative,
+`channel_water__outflow_taken_volume_rate`, `channel_water__diversion_volume_flow_rate`,
+`channel_water__irrigation_withdrawal_volume_flow_rate`, and `channel_water__volume` plus
+`channel_water__floodplain_volume`. SWAT+'s printed `flo_in` leaves the channel's rain out (it is
+added after), so a balance without `precip` finds water made on a dry channel's first wet day.
+
 Water goes both ways between the soil and the groundwater model, HRU by HRU:
 - down: `soil_water__percolation_rate` is the water leaving the bottom of each HRU's soil
   profile, the groundwater model's recharge under that HRU;
@@ -482,6 +496,9 @@ objects in a project are left out. Landscape units and the basin (for the
 | `channel_water__groundwater_volume_exchange_rate` | channels | yes | m3 s-1 | groundwater exchange, positive into the channel; a loss is counted in `seep` |
 | `channel_water__outflow_taken_fraction` | channels | yes | 1 | the share of the day's outflow taken out of the network (0 to 1), counted in `seep`; read: the share taken the day just done |
 | `channel_water__outflow_taken_volume_rate` | channels | no | m3 s-1 | what the share took, the day just done |
+| `channel_water__transmission_loss_volume_flow_rate` | channels | no | m3 s-1 | SWAT+'s own transmission loss in routing, the day just done (`tl` in the `cha_fp` record); `seep` adds what the exchange and the share took |
+| `channel_water__floodplain_volume` | channels | no | m3 | water on the floodplain at the day's end (`fp_stor`); `channel_water__volume` is the channel's own |
+| `channel_water__diversion_volume_flow_rate` | channels | no | m3 s-1 | what SWAT+'s water allocation took from the channel's routed outflow, the day just done |
 | `channel_water_sed__inflow_mass_rate`, `__outflow_mass_rate` | channels | no | kg s-1 | the day's sediment in and out: `in_sed`, `out_sed` in `sd_chanbud_day.txt` (tons) |
 | `channel_water_sed__floodplain_deposition_mass_rate`, `__bed_deposition_mass_rate` | channels | no | kg s-1 | `fp_dep`, `ch_dep` |
 | `channel_water_sed__bank_erosion_mass_rate`, `__bed_erosion_mass_rate` | channels | no | kg s-1 | `bank_ero`, `bed_ero`; the bed's erosion is reported but SWAT+ 62.0.1 never adds it to the water |

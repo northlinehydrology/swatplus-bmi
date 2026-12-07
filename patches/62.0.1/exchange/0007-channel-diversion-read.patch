@@ -1,0 +1,32 @@
+swatplus-bmi read, no change to what SWAT+ does: what SWAT+'s water allocation took from a
+channel on the day just done, for a channel's own water balance (Basin Ledger's channel books).
+wallo_withdraw.f90's case "cha" diverts from ht2, the channel's routed outflow, when
+sd_channel_control3.f90 calls wallo_control for a channel that is a point of diversion. The
+exchange module records ht2%flo just before that call and what is left just after
+(exch_channel_div_before, exch_channel_div_after); the difference is
+channel_water__diversion_volume_flow_rate. Measured around the channel's own call, so it is the
+water that left this channel, whichever places of use it went to.
+
+diff --git a/src/sd_channel_control3.f90 b/src/sd_channel_control3.f90
+--- a/src/sd_channel_control3.f90
++++ b/src/sd_channel_control3.f90
+@@ -22,6 +22,7 @@
+       use pesticide_data_module, only : pestdb  !! BUG FIX: needed for per-pesticide kd
+       use bmi_exchange_module, only : exch_channel, exch_channel_in, exch_channel_cs
+       use bmi_exchange_module, only : exch_msk_daily   !! swatplus-bmi: routing_fix = "muskingum_daily"
++      use bmi_exchange_module, only : exch_channel_div_before, exch_channel_div_after   !! swatplus-bmi: the diversion read
+       
+       implicit none     
+       
+@@ -335,9 +336,11 @@
+       ich = isdch
+             
+       !! if channel is a POD, allocate water for users and adjust flow in channel accordingly
++      call exch_channel_div_before (ich)   !! swatplus-bmi: the outflow before the water allocation
+       if (sd_ch(ich)%wallo_pod > 0) then
+         call wallo_control (sd_ch(ich)%wallo_pod)
+       end if
++      call exch_channel_div_after (ich)    !! swatplus-bmi: what the water allocation took from it
+ 
+       call exch_channel (ich)   !! exchange mode: a set groundwater loss leaves the channel here
+ 

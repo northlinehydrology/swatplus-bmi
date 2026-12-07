@@ -87,7 +87,7 @@
                 exch_channel, exch_channel_in, exch_channel_cs, exch_hru_soil, exch_hru_gwsoil,   &
                 exch_hru_gwsoil_mass, exch_res_in, exch_res, exch_irr_take, exch_hru_irr,   &
                 exch_hru_cover, exch_hru_held, exch_hru_satex, exch_msk_daily, exch_channel_seep,   &
-                exch_cha_land
+                exch_cha_land, exch_channel_div_before, exch_channel_div_after
 
       logical :: exch_on = .false.        !! exchange mode is on
       integer :: cmd_unit = input_unit    !! commands in
@@ -165,6 +165,10 @@
       real, dimension(:), allocatable :: chf_now         !! the day's fraction, taken after routing
       real, dimension(:), allocatable :: chf_day         !! m3 taken, the day just done
       real, dimension(:), allocatable :: chf_rto         !! the fraction of the day's outflow it took
+      !! what SWAT+'s water allocation took from a channel's routed outflow, by grid index
+      !! (exch_channel_div_before and _after, around sd_channel_control3's wallo_control)
+      real, dimension(:), allocatable :: chd_before      !! m3, the outflow just before it
+      real, dimension(:), allocatable :: chd_day         !! m3 taken, the day just done
       !! a channel's sediment the day just done, t, by grid index: what SWAT+'s seepage took
       !! from its storage (exch_channel_seep, in ch_rtmusk), and what the outflow share (1)
       !! and a groundwater loss (2) took from its outflow (exch_channel)
@@ -301,7 +305,7 @@
             "channel_water_sed__outflow_taken_mass_rate",                                  &
             "channel_water_sed__groundwater_mass_exchange_rate",                           &
             "channel_water_sed__mass"]
-      integer, parameter :: nbase = 65
+      integer, parameter :: nbase = 68
       character(len=64), dimension(nbase), parameter :: base_name = [character(len=64) ::     &
             "channel_water__volume_outflow_rate",                           &
             "channel_water__volume",                                        &
@@ -367,7 +371,10 @@
             "soil_water__lateral_flow_rate",                                &
             "snowpack__melt_rate",                                          &
             "channel_water__outflow_taken_fraction",                        &
-            "channel_water__outflow_taken_volume_rate"]
+            "channel_water__outflow_taken_volume_rate",                     &
+            "channel_water__transmission_loss_volume_flow_rate",            &
+            "channel_water__floodplain_volume",                             &
+            "channel_water__diversion_volume_flow_rate"]
       character(len=8), dimension(nbase), parameter :: base_grid = [character(len=8) ::      &
             "cha", "cha", "cha", "aqu", "aqu", "aqu", "aqu", "rec", "pou", "pou",    &
             "cha", "cha", "hly", "hru", "hru", "hru", "hru", "hru",                  &
@@ -376,7 +383,7 @@
             "res", "res", "res", "res", "res", "res", "res", "res",                  &
             "cha", "res", "hru", "hru", "hru", "hru", "hru",                         &
             "hru", "hru", "hru", "hru", "hly", "hru", "hru",                         &
-            "hru", "hru", "hru", "cha", "cha"]
+            "hru", "hru", "hru", "cha", "cha", "cha", "cha", "cha"]
       character(len=8), dimension(nbase), parameter :: base_units = [character(len=8) ::     &
             "m3 s-1", "m3", "m3 s-1", "m3", "m", "m3 s-1", "m s-1", "m3 s-1", "m3 s-1", "m3 s-1", &
             "m", "m3 s-1", "degC", "m", "m s-1", "m s-1", "m s-1", "m",                  &
@@ -385,7 +392,7 @@
             "m3 s-1", "m3", "m2", "m3 s-1", "m3 s-1", "m3 s-1", "m3 s-1", "m3 s-1", "m3 s-1",   &
             "m3 s-1", "m3 s-1", "m3 s-1", "m3 s-1", "m3 s-1", "kg s-1", "kg s-1",               &
             "kg m-2", "kg m-2", "kg m-2", "kg m-2", "1", "m s-1", "m s-1",               &
-            "m s-1", "m s-1", "m s-1", "1", "m3 s-1"]
+            "m s-1", "m s-1", "m s-1", "1", "m3 s-1", "m3 s-1", "m3", "m3 s-1"]
       character(len=3), dimension(nbase), parameter :: base_role = [character(len=3) ::      &
             "out", "out", "out", "out", "out", "out", "out", "in", "in", "out",  &
             "out", "in", "in", "out", "out", "out", "out", "out",                    &
@@ -394,7 +401,7 @@
             "out", "out", "out", "out", "out", "out", "out", "in",                   &
             "out", "out", "out", "in", "in", "in", "in",                             &
             "in", "out", "out", "out", "in", "out", "out",                           &
-            "out", "out", "out", "in", "out"]
+            "out", "out", "out", "in", "out", "out", "out", "out"]
       !! chemistry families: <prefix><species><suffix>
       integer, parameter :: fam_conc = 1, fam_exch = 2, fam_rchg = 3, fam_load = 4, fam_take = 5
       integer, parameter :: n_fam = 5
@@ -577,6 +584,8 @@
       allocate (chf_now(sp_ob%chandeg), source = 0.)
       allocate (chf_day(sp_ob%chandeg), source = 0.)
       allocate (chf_rto(sp_ob%chandeg), source = 0.)
+      allocate (chd_before(sp_ob%chandeg), source = 0.)
+      allocate (chd_day(sp_ob%chandeg), source = 0.)
       allocate (chs_seep(sp_ob%chandeg), source = 0.)
       allocate (chs_take(2,sp_ob%chandeg), source = 0.)
       allocate (chs_bud(6,sp_ob%chandeg), source = 0.)
@@ -959,6 +968,46 @@
 
       return
       end subroutine exch_channel
+
+!!    --------------------------------------------------------------------
+      subroutine exch_channel_div_before (ich)
+
+!!    called in sd_channel_control3 just before a channel's water allocation
+!!    (wallo_control): its routed outflow then, for what the allocation takes
+
+      use hydrograph_module, only : ht2
+
+      integer, intent(in) :: ich                          !SWAT-deg channel number
+      integer :: i = 0
+
+      if (.not. exch_on) return
+      if (ich < lbound(cha_bmi,1) .or. ich > ubound(cha_bmi,1)) return
+      i = cha_bmi(ich)
+      if (i == 0) return
+      chd_before(i) = ht2%flo
+
+      return
+      end subroutine exch_channel_div_before
+
+!!    --------------------------------------------------------------------
+      subroutine exch_channel_div_after (ich)
+
+!!    called just after it: what the allocation took from the channel's
+!!    routed outflow on the day (0 for a channel that isn't a point of diversion)
+
+      use hydrograph_module, only : ht2
+
+      integer, intent(in) :: ich                          !SWAT-deg channel number
+      integer :: i = 0
+
+      if (.not. exch_on) return
+      if (ich < lbound(cha_bmi,1) .or. ich > ubound(cha_bmi,1)) return
+      i = cha_bmi(ich)
+      if (i == 0) return
+      chd_day(i) = chd_before(i) - ht2%flo
+
+      return
+      end subroutine exch_channel_div_after
 
 !!    --------------------------------------------------------------------
       subroutine exch_res_in (jres)
@@ -2029,6 +2078,7 @@
       write (u) n_rcf, size(rcf_flo,2), rcf_flo, rcf_on
       write (u) size(chs_seep), chs_seep, chs_take, chs_bud
       write (u) exch_cha_land
+      write (u) size(chd_day), chd_day
       call save_units (u, run_dir)
       call swx_state_save (u)
       write (u) state_magic
@@ -2480,6 +2530,17 @@
                     ": its folder's settings.toml has to say what it was run with (SWATPLUS_FIXES.md)")
         error stop 7
       end if
+      if (magic == state_magic) then
+        read (u) n
+        if (n /= size(chd_day)) then
+          call reply ("@error the saved state has a different number of channels")
+          error stop 7
+        end if
+        read (u) chd_day
+      else
+        !! saved by 0.22 or before, before the water allocation's diversion was read: none taken the day saved
+        chd_day = 0.
+      end if
       call read_units (u)
 
       return
@@ -2536,7 +2597,7 @@
 !!    a variable's values, one per object on its grid; false, after an
 !!    @error, for an unknown variable
 
-      use hydrograph_module, only : sp_ob, sp_ob1, ob, ch_in_d, ch_out_d, ch_stor, fp_stor, res
+      use hydrograph_module, only : sp_ob, sp_ob1, ob, ch_in_d, ch_out_d, ch_stor, fp_stor, res, ch_fp_wb
       use aquifer_module, only : aqu_d
       use maximum_data_module, only : db_mx
       use soil_module, only : soil
@@ -2597,6 +2658,33 @@
         allocate (val(sp_ob%chandeg), source = 0.d0)
         do i = 1, sp_ob%chandeg
           val(i) = chf_day(i) / 86400.d0                  !m3 -> m3/s
+        end do
+
+      case ("channel_water__transmission_loss_volume_flow_rate")
+        !! what ch_rtmusk's transmission loss took from the channel's storage, the day just done
+        !! (its trans_loss, in ch_fp_wb%tl): SWAT+'s own seepage, without what the exchange's loss
+        !! and share took, which exch_channel adds to ch_wat_d%seep
+        allocate (val(sp_ob%chandeg), source = 0.d0)
+        do i = 1, sp_ob%chandeg
+          iob = sp_ob1%chandeg + i - 1
+          val(i) = ch_fp_wb(ob(iob)%num)%tl / 86400.d0    !m3 -> m3/s
+        end do
+
+      case ("channel_water__floodplain_volume")
+        !! the water on the channel's floodplain at the end of the day just done (fp_stor; the
+        !! channel's own is channel_water__volume)
+        allocate (val(sp_ob%chandeg), source = 0.d0)
+        do i = 1, sp_ob%chandeg
+          iob = sp_ob1%chandeg + i - 1
+          val(i) = fp_stor(ob(iob)%num)%flo               !m3
+        end do
+
+      case ("channel_water__diversion_volume_flow_rate")
+        !! what SWAT+'s water allocation took from the channel's routed outflow for its places of
+        !! use, the day just done (exch_channel_div_before and _after)
+        allocate (val(sp_ob%chandeg), source = 0.d0)
+        do i = 1, sp_ob%chandeg
+          val(i) = chd_day(i) / 86400.d0                  !m3 -> m3/s
         end do
 
       case ("channel_water__outflow_taken_fraction")

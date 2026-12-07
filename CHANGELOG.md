@@ -16,10 +16,19 @@ SWAT+ releases each version supports are in COMPATIBILITY.md.
   leaves out `channel_sd`'s `precip` finds water made on the day a dry channel first fills; it is
   this rain, not the routing (docs/design.md, Found in SWAT+ 62.0.1, item 33; draft upstream
   report `docs/upstream-issue-channel-surface.md`).
-- Saved states are `SWXSTATE-14`, carrying the channel surface setting; 0.22's `SWXSTATE-13`
-  loads with it off, as it ran. A warm start (`merge`) needs a state saved by this release.
+- Three reads that close a channel's day, for a caller's own mass balance (Basin Ledger's channel
+  books): `channel_water__transmission_loss_volume_flow_rate` (the routing's own loss, `ch_fp_wb%tl`;
+  `channel_sd:seep` also holds what the exchange and the outflow share took),
+  `channel_water__floodplain_volume` (`fp_stor`), and `channel_water__diversion_volume_flow_rate`
+  (what water allocation took from the routed outflow; `patches/62.0.1/exchange/0007-channel-diversion-read.patch`
+  brackets `wallo_control` in `sd_channel_control3`). With `channel_sd:precip` and `:evap`, every day
+  of `Osu_1hru` closes to SWAT+'s 4-byte reals, a storm on the floodplain and a place of use
+  included (`tests/test_channel_books.py`). Read only: the exchange build with nothing set is still
+  stock, and they add no run setting. They come last in the catalog; every other keeps its place.
+- Saved states are `SWXSTATE-14`, carrying the channel surface setting and the day's diversion;
+  0.22's `SWXSTATE-13` loads with the surface off and no diversion read, as it ran. A warm start (`merge`) needs a state saved by this release.
 - The patches for a SWAT+ release are in two folders: `patches/<tag>/exchange/`, the wrapper's own
-  hooks (0001, 0005), and `patches/<tag>/fixes/`, its fixes to SWAT+ (0002, 0003, 0004, 0006).
+  hooks (0001, 0005, 0007), and `patches/<tag>/fixes/`, its fixes to SWAT+ (0002, 0003, 0004, 0006).
   `build.sh` applies them as one sequence in the order of their numbers, so the build is the same.
   `SWATPLUS_FIXES.md` lists each fix with its bug, upstream report, setting, tests and removal
   condition, and what to do when SWAT+ releases a new version.

@@ -195,7 +195,8 @@ def _at_outflow_share(data):
 def as_0_22(snap):
     """Rewrite a saved state as swatplus-bmi 0.22 wrote it (SWXSTATE-13): the same layout
     without the channel surface option (exch_cha_land, a 4-byte logical), which follows the
-    channels' sediment taken, and without the record of its run settings (settings.toml)."""
+    channels' sediment taken, the day's diversion from each channel (chd_day), which follows
+    it, and without the record of its run settings (settings.toml)."""
     import struct
     (snap / "settings.toml").unlink()
     p = snap / "state.bin"
@@ -209,7 +210,8 @@ def as_0_22(snap):
     assert struct.unpack_from("<i", data, off)[0] == nc      # the channels' sediment taken
     off += 4 + 36 * nc
     assert struct.unpack_from("<i", data, off)[0] in (0, 1)  # the channel surface option
-    del data[off:off + 4]
+    assert struct.unpack_from("<i", data, off + 4)[0] == nc  # the day's diversion
+    del data[off:off + 8 + 4 * nc]
     data[:16] = data[-16:] = b"SWXSTATE-13".ljust(16)
     p.write_bytes(bytes(data))
 

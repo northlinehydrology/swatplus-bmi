@@ -63,7 +63,7 @@ until a study needs one.
 
 1. Make `patches/<new tag>/` with the same folders (`./build.sh --tag <new> --patch 62.0.1 --stock` tries the old
    patches on a new release first).
-2. Rebase `exchange/` (0001's hooks, 0005), `carried-locals.toml` and `windows/` on the new sources first: the fixes
+2. Rebase `exchange/` (0001's hooks, 0005, 0007), `carried-locals.toml` and `windows/` on the new sources first: the fixes
    sit on them.
 3. Then each fix above: read the release for the bug (the code lines in its Found in item, and the upstream report's
    issue if filed). Fixed upstream: drop the patch, keep the TOML key changing nothing, point its tests at stock, and
