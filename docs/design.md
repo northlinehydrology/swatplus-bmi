@@ -1663,13 +1663,24 @@ ones swatplus-bmi patches are listed in [SWATPLUS_FIXES.md](../SWATPLUS_FIXES.md
     (`tests/test_channel_surface.py`; draft issue in
     docs/upstream-issue-channel-surface.md.)
 
-34. An `object.prt` row of `hyd_typ` `cha_fp` (a channel's channel and
-    floodplain water balance, `hydno` 10) makes `swift_output.f90` write
-    `ob(iob)%hd_aa(10)` to `SWIFT/object_prt.swf`, past the end of
-    `hd_aa`: the file holds whatever memory did (6.9e-20 in one run, 0 in
-    the next). The daily `cha_fp` file itself is right. Not patched; the
-    tests that print `cha_fp` leave that file out of their comparisons.
-    (Found writing `tests/test_channel_surface.py`.)
+34. With the SWIFT export on (`bsn_cc%swift_out` 1: `codes.bsn` is read
+    into `bsn_cc` in order, so it is the file's 6th field, which the
+    editor's header calls `rtu_wq`), an `object.prt` row whose `hyd_typ`
+    numbers past the object's hydrographs (`cha_fp`, a channel's channel
+    and floodplain water balance, is `hydno` 10; a channel has 3) makes
+    `swift_output.f90`, at the end of the run, divide and write
+    `ob(iob)%hd_aa(hydno)`, past the end of `hd_aa`
+    (`ob(iob)%hd_aa(ihyd) = ob(iob)%hd_aa(ihyd) / yrs_print`, line 286).
+    It reads and writes memory that isn't the array's: `SWIFT/object_prt.swf`
+    holds whatever was there (6.9e-20 in one run, 0 in the next), and
+    the write can corrupt the heap, so SWAT+ may crash as the run ends,
+    after its daily outputs are right but before the average annual ones
+    and `success.fin` are written (on Windows, a segmentation fault and
+    exit code 3, in two of three CI runs of PR #29; a build with bounds
+    checked stops there on every run). The daily `cha_fp` file itself is
+    right. Not patched; the tests that print `cha_fp` turn the SWIFT
+    export off. (Found writing `tests/test_channel_surface.py`; the write
+    found by the Windows CI, Dec 6, 2026.)
 
 Items 7–9 and 12 were found by a study's model build (Nov 6, 2026) and
 confirmed by reading the source. Items 10, 11 and 13–15 were found while
