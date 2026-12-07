@@ -3,6 +3,7 @@
 [![PyPI](https://img.shields.io/pypi/v/swatplus-bmi)](https://pypi.org/project/swatplus-bmi/)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.23963201.svg)](https://doi.org/10.5281/zenodo.23963201)
 [![test](https://github.com/northlinehydrology/swatplus-bmi/actions/workflows/test.yml/badge.svg)](https://github.com/northlinehydrology/swatplus-bmi/actions/workflows/test.yml)
+[![nightly](https://github.com/northlinehydrology/swatplus-bmi/actions/workflows/nightly.yml/badge.svg)](https://github.com/northlinehydrology/swatplus-bmi/actions/workflows/nightly.yml)
 
 Run [SWAT+](https://github.com/swat-model/swatplus) one day at a time under outside control,
 through the Basic Model Interface ([BMI 2.0](https://bmi.readthedocs.io), CSDMS).

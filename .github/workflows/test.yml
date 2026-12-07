@@ -1,24 +1,23 @@
-# Build SWAT+ with the exchange mode and run the full test suite.
+# Build SWAT+ with the exchange mode and run the full test suite, on every push and pull request.
 #
-# supported: the supported SWAT+ releases (COMPATIBILITY.md), on every push,
-#   pull request and night.
-# canary: SWAT+ main with the newest supported patch, nightly and on demand,
-#   as an early warning that the next SWAT+ release may need a new patch.
-#   Main is not supported; a failure here doesn't fail the run.
-# windows: the supported SWAT+ releases on Windows (MSYS2's gfortran), on every
-#   push, pull request and night.
-# latest: the supported SWAT+ release against the newest release of every Python
-#   dependency, on the oldest and newest supported Python, nightly and on demand,
-#   so an upstream release that breaks the package shows up before users hit it.
+# supported: the supported SWAT+ releases (COMPATIBILITY.md) on Linux and macOS.
+# windows: the supported SWAT+ releases on Windows (MSYS2's gfortran).
+#
+# The nightly checks (SWAT+ main, the newest Python dependencies, and these jobs again with the full-length
+# comparisons) are in nightly.yml.
 
 name: test
 
 on:
   push:
   pull_request:
-  schedule:
-    - cron: "17 7 * * *"          # nightly, 07:17 UTC
   workflow_dispatch:
+  workflow_call:                  # nightly.yml runs these again each night, with the full-length comparisons
+    inputs:
+      full:
+        description: Also run the full-length comparisons (pytest -m full)
+        type: boolean
+        default: false
 
 jobs:
   supported:
@@ -48,7 +47,7 @@ jobs:
           path: wheels/*.whl
           retention-days: 14
       - name: Full-length comparisons (nightly)
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: inputs.full
         run: uv run pytest -q -m full
       - if: failure()
         run: tail -50 build/*/*.log || true
@@ -122,46 +121,3 @@ jobs:
             !tests/runs/Ames*/
           if-no-files-found: ignore
           retention-days: 14
-
-  canary:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-15]
-    runs-on: ${{ matrix.os }}
-    name: SWAT+ main (62.0.1 patch) on ${{ matrix.os }}
-    env:
-      SWATPLUS_TAG: main
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-      - run: uv run ./build.sh --stock --nosave --check --jobs 4 --tag main --patch 62.0.1
-      - run: uv run python tools/build_parity.py build/main --expect "$(uv run python tools/build_parity.py --expected 62.0.1)"
-      - run: |
-          git -C build/main/swatplus log -1 --format="SWAT+ main at %h (%cd)" --date=short
-      - run: uv run pytest -q
-      - if: failure()
-        run: tail -50 build/*/*.log || true
-
-  latest:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-15]
-        python: ["3.11", "3.14"]
-    runs-on: ${{ matrix.os }}
-    name: Newest dependencies, Python ${{ matrix.python }} on ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: ./.github/actions/setup
-      - name: The newest release of every dependency, not uv.lock's
-        run: |
-          uv sync --upgrade --python "${{ matrix.python }}"
-          uv pip list
-      - run: uv run --no-sync ./build.sh --stock --nosave --check --jobs 4 --tag 62.0.1
-      - run: uv run --no-sync pytest -q
-      - if: failure()
-        run: tail -50 build/*/*.log || true
