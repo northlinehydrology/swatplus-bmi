@@ -28,7 +28,7 @@ def expected(patch: str) -> list[str]:
     import tomllib
     d = ROOT / "patches" / patch
     files = set()
-    for p in d.glob("*.patch"):
+    for p in [*d.glob("exchange/*.patch"), *d.glob("fixes/*.patch")]:
         files |= {m.removesuffix(".in") for m in
                   re.findall(r"^\+\+\+ b/src/(\S+\.f90(?:\.in)?)", p.read_text(), re.M)}
     locals_ = d / "carried-locals.toml"

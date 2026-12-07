@@ -204,7 +204,7 @@ def test_aquifer_withdrawal_delivers_less_than_it_removes_swatplus_62_0_1():
     np.testing.assert_allclose(delivered, removed * (1 - rto), rtol=2e-3)
 
 
-# Places of use read with the right indices (patches/62.0.1/0002-wallo-withdraw-duty.patch).
+# Places of use read with the right indices (patches/62.0.1/fixes/0002-wallo-withdraw-duty.patch).
 # SWAT+ 62.0.1's wallo_withdraw.f90 reads a place of use's duty as pou(ipou)%pod(ipod)%duty, with
 # ipou its position in the point of diversion's list and ipod the point of diversion's number,
 # where pou(pou_num)%pod(pod_num)%duty is meant. Stock 62.0.1 gives places of use sharing a point

@@ -4,7 +4,7 @@ For each channel, the day just done: the sediment in and out, deposited on the f
 on the bed, eroded from the bank and the bed, taken with SWAT+'s seepage and by the wrapper's
 outflow share and groundwater loss, and the sediment stored in the channel and its floodplain
 at the end of the day. SWAT+ keeps all but the seepage's in ch_sed_bud (sd_chanbud_day.txt) and
-its storage; the seepage's is recorded by a hook in ch_rtmusk (patches/62.0.1/0005). The budget
+its storage; the seepage's is recorded by a hook in ch_rtmusk (patches/62.0.1/exchange/0005). The budget
 closes each day: the change in storage is what came in, plus the bank's erosion, less both
 depositions, what went out, the seepage's and what the wrapper took. The bed's erosion is
 reported but never joins the water in SWAT+ 62.0.1 (docs/design.md, Found in SWAT+ 62.0.1).

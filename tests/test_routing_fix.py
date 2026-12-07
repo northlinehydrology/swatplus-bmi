@@ -1,5 +1,5 @@
 """The opt-in fix for SWAT+ 62.0.1's daily Muskingum routing (routing_fix = "muskingum_daily",
-patches/62.0.1/0004).
+patches/62.0.1/fixes/0004).
 
 On a daily step with rte_cha 1, ch_rtmusk.f90 resets the stability substeps sd_hydsed_init.f90
 computed, so each day is one Muskingum step with a substep's coefficients and every reach delays

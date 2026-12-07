@@ -27,19 +27,21 @@ Decisions behind the design:
 ## Pieces
 
 ```
-SWAT+ 62.0.1 (tag)  + patches/62.0.1/0001-*.patch  the exchange hooks: thirteen SWAT+ files and
-                                                        CMakeLists.txt, 47 lines added
-                    + patches/62.0.1/0002-*.patch  a SWAT+ fix: places of use (Found in
-                                                        SWAT+ 62.0.1, item 21)
-                    + patches/62.0.1/0003-*.patch  a SWAT+ fix: irrigation from a channel
-                                                        (Found in SWAT+ 62.0.1, item 22)
-                    + patches/62.0.1/0004-*.patch  a SWAT+ fix, opt in: daily Muskingum
-                                                        routing (item 29; routing_fix)
-                    + patches/62.0.1/0005-*.patch  an exchange hook: the sediment
-                                                        SWAT+'s seepage takes (item 32)
-                    + patches/62.0.1/0006-*.patch  a SWAT+ fix, opt in: rain and evaporation
-                                                        on a channel's footprint counted
-                                                        once (item 33; channel_surface)
+SWAT+ 62.0.1 (tag)  + patches/62.0.1/exchange/   the wrapper's own changes to SWAT+:
+                        0001-exchange-mode       the exchange hooks: thirteen SWAT+ files
+                                                 and CMakeLists.txt, 47 lines added
+                        0005-channel-seepage-    a hook: the sediment SWAT+'s seepage
+                             sediment            takes (item 32)
+                    + patches/62.0.1/fixes/      fixes to SWAT+ itself (SWATPLUS_FIXES.md):
+                        0002-wallo-withdraw-duty places of use (item 21)
+                        0003-irrigate-channel-   irrigation from a channel (item 22)
+                             tot-stor
+                        0004-muskingum-daily-    opt in: daily Muskingum routing
+                             opt-in              (item 29; routing_fix)
+                        0006-channel-surface-    opt in: rain and evaporation on a
+                             opt-in              channel's footprint counted once
+                                                 (item 33; channel_surface)
+                      applied as one sequence, in the order of their numbers
                     + fortran/bmi_exchange_module.f90   the exchange mode
                     + fortran/bmi_fork.c                fork for branching, whole reads and
                                                         writes for arrays (Mac, Linux)
@@ -1313,7 +1315,8 @@ been tried.
 
 ## Found in SWAT+ 62.0.1
 
-These are worth reporting upstream, separately from the exchange mode:
+These are worth reporting upstream, separately from the exchange mode. The
+ones swatplus-bmi patches are listed in [SWATPLUS_FIXES.md](../SWATPLUS_FIXES.md).
 
 1. `recall_day.txt` labels the flow column `m^3/s`, but the values are
    m3/day. A daily recall of 86.4 raises channel inflow by 0.001 m3/s.
@@ -1469,7 +1472,7 @@ These are worth reporting upstream, separately from the exchange mode:
     is meant. Places of use sharing a point of diversion each withdraw
     another's demand, and one on any point of diversion but the file's first
     reads past the end of its own list (0, or a stray value), so places of
-    use work on one channel only. **Patched** (`patches/62.0.1/0002-wallo-withdraw-duty.patch`;
+    use work on one channel only. **Patched** (`patches/62.0.1/fixes/0002-wallo-withdraw-duty.patch`;
     Patches that fix SWAT+, below). The
     compensation path's other faults (`wallo_control` calls the routine with
     a place of use number and a POD's position in its list; `fin` is set by
@@ -1483,7 +1486,7 @@ These are worth reporting upstream, separately from the exchange mode:
     untouched by the action, and then sets `ch_stor` from it again. So the channel never loses the
     water: its outflow and storage are those of a run without the irrigation, and the field's
     water comes from nowhere. `wet_irrp.f90` takes from `ch_stor` the same way. From a reservoir,
-    the water does leave. **Patched** (`patches/62.0.1/0003-irrigate-channel-tot-stor.patch`;
+    the water does leave. **Patched** (`patches/62.0.1/fixes/0003-irrigate-channel-tot-stor.patch`;
     Patches that fix SWAT+, below). (`tests/test_irrigation.py`,
     `test_the_channel_loses_what_it_gives` and `test_a_paddy_takes_from_its_channel`; draft issue
     in docs/upstream-issue-irrigate-channel.md.)
@@ -1560,7 +1563,7 @@ These are worth reporting upstream, separately from the exchange mode:
     the median path) the outlet lags the `rte_cha` 0 run by 31-36 days in
     water year 2014, peak 70 m3/s against 306 (observed 1,419), daily NSE
     -0.02 against 0.18, and doubling Manning's n moves it one day. **Patched,
-    opt in** (`patches/62.0.1/0004-muskingum-daily-opt-in.patch`,
+    opt in** (`patches/62.0.1/fixes/0004-muskingum-daily-opt-in.patch`,
     `routing_fix = "muskingum_daily"`; Patches that fix SWAT+, below). With
     it: on the observed day, 1 day behind `rte_cha` 0, peak 156 m3/s, NSE
     0.18, and doubled n adds a day; stock 62.0.1 on an hourly step, where
@@ -1660,6 +1663,10 @@ items 31 and 32 while adding the channel sediment budget (0.22.0), item 33 by th
 Rappahannock study's storm volumes after dry spells (Dec 6, 2026), and item 34 while testing its fix.
 
 ### Patches that fix SWAT+
+
+The fixes are in `patches/62.0.1/fixes/`, apart from the exchange hooks in
+`patches/62.0.1/exchange/`, and [SWATPLUS_FIXES.md](../SWATPLUS_FIXES.md)
+lists them with what to check when SWAT+ releases a new version.
 
 The exchange patch never changes what SWAT+ does. A SWAT+ bug is documented
 above and drafted upstream, and a test pins it, so it fails when SWAT+

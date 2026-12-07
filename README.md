@@ -908,19 +908,22 @@ close: before a gain goes into a channel's transfer, the wrapper allocates the t
 constituent arrays, which SWAT+ 62.0.1 forgets; they stay zero, so no value changes, but without
 them the gain would stop the run.) Problems in SWAT+ are documented
 here and drafted as SWAT+ issues (`docs/upstream-issue-*.md`), and any workaround belongs in the
-model setup, not in the patch. A fix is a separate patch with its own name, and there are four,
+model setup, not in the patch. A fix is a separate patch with its own name, in
+`patches/62.0.1/fixes/` (the exchange hooks are in `patches/62.0.1/exchange/`), and there are four,
 where stock 62.0.1 has no result to stay faithful to (Gotchas):
-`patches/62.0.1/0002-wallo-withdraw-duty.patch`, for places of use, whose demand stock reads past
-the end of an array; and `patches/62.0.1/0003-irrigate-channel-tot-stor.patch`, for irrigation
+`patches/62.0.1/fixes/0002-wallo-withdraw-duty.patch`, for places of use, whose demand stock reads past
+the end of an array; and `patches/62.0.1/fixes/0003-irrigate-channel-tot-stor.patch`, for irrigation
 from a channel, whose water stock never takes out of the channel; and, only when a run asks for
-them, `patches/62.0.1/0004-muskingum-daily-opt-in.patch` (`routing_fix`), for Muskingum routing on a
+them, `patches/62.0.1/fixes/0004-muskingum-daily-opt-in.patch` (`routing_fix`), for Muskingum routing on a
 daily step, which stock runs with a substep's coefficients, and (`channel_surface`)
-`patches/62.0.1/0006-channel-surface-opt-in.patch`, for rain and evaporation on a channel's
+`patches/62.0.1/fixes/0006-channel-surface-opt-in.patch`, for rain and evaporation on a channel's
 footprint, which stock counts on the land too. Fixes like those last two are opt in,
 tied to a documented SWAT+ bug with its upstream report, made only when a study needs them, and
 removed when SWAT+ fixes the bug (docs/design.md, Opt-in fixes for documented SWAT+ bugs, lists
 each one and its removal condition). The stock build (`--stock`)
-stays unpatched (docs/design.md, Patches that fix SWAT+).
+stays unpatched (docs/design.md, Patches that fix SWAT+). **[SWATPLUS_FIXES.md](SWATPLUS_FIXES.md)** lists
+every fix with its bug, upstream report, setting, tests and removal condition, and what to do when SWAT+ releases a
+new version.
 
 ## The protocol
 

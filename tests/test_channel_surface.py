@@ -1,5 +1,5 @@
 """The opt-in fix for the rain and evaporation SWAT+ 62.0.1 counts twice on a channel's footprint
-(channel_surface = "land", patches/62.0.1/0006).
+(channel_surface = "land", patches/62.0.1/fixes/0006).
 
 SWAT+ puts rain and evaporation on a channel's bankfull footprint (chl * chw), which the HRUs
 already cover: sd_channel_sediment3.f90 adds the rain to the day's inflow whenever the channel has

@@ -55,7 +55,7 @@ path = "hatch_build.py"
 
 [tool.hatch.build.targets.sdist]
 include = ["src", "build.sh", "hatch_build.py", "patches", "fortran", "tools", "tests", "examples", "docs",
-           "README.md", "COMPATIBILITY.md", "CHANGELOG.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md",
+           "README.md", "SWATPLUS_FIXES.md", "COMPATIBILITY.md", "CHANGELOG.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md",
            "CITATION.cff", "LICENSE", "LICENSES"]
 exclude = ["tests/runs", "examples/runs"]
 

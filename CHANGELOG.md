@@ -18,6 +18,11 @@ SWAT+ releases each version supports are in COMPATIBILITY.md.
   report `docs/upstream-issue-channel-surface.md`).
 - Saved states are `SWXSTATE-14`, carrying the channel surface setting; 0.22's `SWXSTATE-13`
   loads with it off, as it ran. A warm start (`merge`) needs a state saved by this release.
+- The patches for a SWAT+ release are in two folders: `patches/<tag>/exchange/`, the wrapper's own
+  hooks (0001, 0005), and `patches/<tag>/fixes/`, its fixes to SWAT+ (0002, 0003, 0004, 0006).
+  `build.sh` applies them as one sequence in the order of their numbers, so the build is the same.
+  `SWATPLUS_FIXES.md` lists each fix with its bug, upstream report, setting, tests and removal
+  condition, and what to do when SWAT+ releases a new version.
 - The build hash changes, so an executable built by 0.22 is refused: rebuild.
 
 ## 0.22.0 (2026-12-05)
