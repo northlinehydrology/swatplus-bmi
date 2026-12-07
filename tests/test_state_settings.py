@@ -20,10 +20,10 @@ import tarfile
 
 import pytest
 
-from conftest import EXCHANGE, RUNS, fresh, need
+from conftest import EXCHANGE, RUNS, differences, fresh, need
 from swatplus_bmi import ExchangeError, SettingsMismatch, SwatPlusBmi
 from swatplus_bmi import settings as run_settings
-from test_channel_surface import config, run, same
+from test_channel_surface import config, run
 
 DAY = 400
 LAND = {"held_lateral": "none", "routing_fix": "muskingum_daily", "channel_surface": "land"}
@@ -80,7 +80,7 @@ def test_a_state_saved_with_other_settings_is_refused_and_the_model_kept():
     # the model goes on as it was: day 0, stock, the same run as one never asked to load
     assert n.get_current_time() == 0 and n.settings["channel_surface"] == "swat"
     finish(n)
-    assert same(RUNS / "ss-ref-straight", RUNS / "ss-ref-loaded") == []
+    assert differences(RUNS / "ss-ref-straight", RUNS / "ss-ref-loaded") == []
 
 
 def test_a_state_saved_with_the_same_settings_loads():
@@ -93,7 +93,7 @@ def test_a_state_saved_with_the_same_settings_loads():
     n.load_state(snap)
     assert n.get_current_time() == DAY
     finish(n)
-    assert same(RUNS / "ss-same-straight", RUNS / "ss-same-loaded") == []
+    assert differences(RUNS / "ss-same-straight", RUNS / "ss-same-loaded") == []
 
 
 def test_told_to_it_goes_on_with_the_states_settings():
@@ -108,7 +108,7 @@ def test_told_to_it_goes_on_with_the_states_settings():
     again = n.save_state(fresh("ss-acc-again"))
     assert run_settings.read(again)[0]["channel_surface"] == "land"
     finish(n)
-    assert same(RUNS / "ss-acc-straight", RUNS / "ss-acc-loaded") == []
+    assert differences(RUNS / "ss-acc-straight", RUNS / "ss-acc-loaded") == []
     with pytest.raises(ValueError, match='settings is "config" or "state"'):
         SwatPlusBmi().load_state(snap, settings="mine")
 
@@ -150,7 +150,7 @@ def test_an_old_state_reads_as_stock_for_every_setting():
     with pytest.warns(UserWarning, match="no record of its run settings"):
         k.load_state(snap)
     finish(k)
-    assert same(RUNS / "ss-old-straight", RUNS / "ss-old-loaded") == []
+    assert differences(RUNS / "ss-old-straight", RUNS / "ss-old-loaded") == []
 
 
 def test_an_old_state_run_otherwise_is_refused_by_swat_until_its_record_says_so():
@@ -172,7 +172,7 @@ def test_an_old_state_run_otherwise_is_refused_by_swat_until_its_record_says_so(
     k.initialize(config("ss-lie-loaded"))
     k.load_state(snap, settings="state")
     finish(k)
-    assert same(RUNS / "ss-lie-straight", RUNS / "ss-lie-loaded") == []
+    assert differences(RUNS / "ss-lie-straight", RUNS / "ss-lie-loaded") == []
 
 
 def test_a_record_names_only_known_settings_and_values(tmp_path):

@@ -41,9 +41,18 @@ FP = ("inflo", "outflo", "tl", "ev", "ch_i", "ch", "fp_i", "fp", "tot_i", "tot",
 def edit(rte: int = 1, step: int = 0):
     """rte_cha and the time step (test_routing_fix.codes), cha01's seepage, a dry spell before a
     storm, and SWAT+'s channel and floodplain water balance for cha01 printed daily (object.prt,
-    hyd_typ cha_fp: cha_fp.txt)."""
+    hyd_typ cha_fp: cha_fp.txt), with the SWIFT export off: for a cha_fp row it writes past the end
+    of an array at the end of the run, which can crash SWAT+ (docs/design.md, Found in SWAT+ 62.0.1,
+    item 34)."""
     def f(run: Path) -> None:
         codes(rte, step)(run)
+        # swift_out off: codes.bsn is read into bsn_cc in order, and its 6th field is swift_out
+        # whatever the editor's header calls it (rtu_wq here)
+        lines = (run / "codes.bsn").read_text().splitlines()
+        vals = lines[2].split()
+        vals[5] = "0"
+        lines[2] = "  ".join(vals)
+        (run / "codes.bsn").write_text("\n".join(lines) + "\n")
         lines = (run / "hyd-sed-lte.cha").read_text().splitlines()
         head = lines[1].split()
         for i in range(2, len(lines)):
@@ -97,15 +106,6 @@ def stock(dest: str, rte: int = 1, step: int = 0) -> Path:
     return p
 
 
-def same(a: Path, b: Path) -> list[str]:
-    """differences(), less SWIFT/object_prt.swf: for an object.prt row of hyd_typ cha_fp (hydno 10),
-    swift_output.f90 prints ob%hd_aa(10), past the end of hd_aa, so it holds whatever memory did
-    (docs/design.md, Found in SWAT+ 62.0.1, item 34)."""
-    for d in (a, b):
-        (d / "SWIFT" / "object_prt.swf").unlink(missing_ok=True)
-    return differences(a, b)
-
-
 def channel(path: Path) -> dict:
     return daily_table(path / "channel_sd_day.txt")["cha01"]
 
@@ -147,7 +147,7 @@ def test_off_is_stock(rte):
     run(config(f"cs-off-{rte}-default", rte))
     run(config(f"cs-off-{rte}-swat", rte, channel_surface="swat"))
     for d in (f"cs-off-{rte}-default", f"cs-off-{rte}-swat"):
-        assert same(s, RUNS / d) == [], d
+        assert differences(s, RUNS / d) == [], d
 
 
 # -- 2. stock counts the footprint twice ----------------------------------------------------------
@@ -222,7 +222,7 @@ def test_on_survives_save_load_and_branch():
     n.update_until(n.get_end_time())
     n.finalize()
     for d in ("cs-keep-branch", "cs-keep-loaded"):
-        assert same(RUNS / "cs-keep-straight", RUNS / d) == [], d
+        assert differences(RUNS / "cs-keep-straight", RUNS / d) == [], d
 
 
 def test_an_unknown_surface_is_refused():
