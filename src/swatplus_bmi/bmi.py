@@ -36,8 +36,10 @@ from pathlib import Path
 import numpy as np
 from bmipy import Bmi
 
+from . import settings as run_settings
 from .calibration import Change, check_changes, write_changes
 from .exchange import Exchange, ExchangeError
+from .settings import SettingsMismatch
 
 __all__ = ["SwatPlusBmi"]
 
@@ -144,7 +146,11 @@ class SwatPlusBmi(Bmi):
         length, which the HRUs already cover, so after a dry spell the doubled rain, all of it
         reaching the channel, can be most of a storm's streamflow (``patches/62.0.1/fixes/0006``;
         docs/design.md). With it the footprint's rain and evaporation are the land's alone.
-        ``"swat"``, the default, is stock SWAT+. A saved state and a branch keep the setting.
+        ``"swat"``, the default, is stock SWAT+.
+
+        These three are the run's settings (``swatplus_bmi.settings``): a saved state records
+        them and a branch keeps them. A load refuses a state saved with other settings than
+        this run's unless told to go on with the state's (``load_state``).
         """
         if config_file is None:
             raise ValueError("initialize needs a SWAT+ project folder or a TOML config file")
@@ -171,20 +177,9 @@ class SwatPlusBmi(Bmi):
             shutil.copytree(project, run_dir)
         for note in write_changes(run_dir, changes) if changes else []:
             warnings.warn(f"parameter {note}", stacklevel=2)
-        held_lateral = cfg.get("held_lateral", "none")
-        if held_lateral not in ("none", "swat"):
-            raise ValueError(f'held_lateral is "none" or "swat", not {held_lateral!r}')
-        routing_fix = cfg.get("routing_fix", "none")
-        if routing_fix not in ("none", "muskingum_daily"):
-            raise ValueError(f'routing_fix is "none" or "muskingum_daily", not {routing_fix!r}')
-        channel_surface = cfg.get("channel_surface", "swat")
-        if channel_surface not in ("swat", "land"):
-            raise ValueError(f'channel_surface is "swat" or "land", not {channel_surface!r}')
-        options = (("--held-lateral=swat",) if held_lateral == "swat" else ()) + \
-                  (("--routing-fix=muskingum_daily",) if routing_fix == "muskingum_daily" else ()) + \
-                  (("--channel-surface=land",) if channel_surface == "land" else ())
+        settings = run_settings.from_config(cfg)
         exe = find_executable(cfg.get("executable") and str((base / cfg["executable"])))
-        self._x = Exchange(exe, run_dir, options)
+        self._x = Exchange(exe, run_dir, settings)
         cat = self._x.catalog
         want = sources_hash()
         if cat.build != want:
@@ -236,6 +231,12 @@ class SwatPlusBmi(Bmi):
         """The folder SWAT+ runs in and writes its outputs to."""
         return self._x.run_dir
 
+    @property
+    def settings(self) -> dict[str, str]:
+        """The run settings SWAT+ is running with (``swatplus_bmi.settings``): the config's, or
+        after a load with ``settings="state"``, the state's."""
+        return dict(self._x.settings)
+
     def branch(self, run_dir: str | os.PathLike) -> "SwatPlusBmi":
         """A second model that continues from this one's current state.
 
@@ -258,8 +259,17 @@ class SwatPlusBmi(Bmi):
         """
         return self._x.save_state(path)
 
-    def load_state(self, path: str | os.PathLike, parameters: str = "saved") -> Path | None:
+    def load_state(self, path: str | os.PathLike, parameters: str = "saved",
+                   settings: str = "config") -> Path | None:
         """Replace this model's run with the state saved in the folder ``path``.
+
+        The state's run settings (its ``settings.toml``: ``held_lateral``, ``routing_fix``,
+        ``channel_surface``) are checked first against this run's, the config's. A difference
+        is refused (``SettingsMismatch``, naming each setting and both values) and the model is
+        left as it was, unless ``settings="state"``: the run then goes on with the state's
+        settings, as the saved run would have. A state saved before swatplus-bmi kept this
+        record has none and reads as stock for every setting, with a warning; SWAT+ refuses it at the
+        saved day if it was in fact run otherwise.
 
         With ``parameters="saved"`` (the default) the SWAT+ process running
         now is stopped, the run folder becomes a copy of the saved one, and a
@@ -279,15 +289,29 @@ class SwatPlusBmi(Bmi):
         ``exchange.unreviewed_merges`` lists from it what to read for a new
         project. See docs/warm-start.md.
         """
+        if parameters not in ("saved", "own"):
+            raise ValueError(f'parameters is "saved" or "own", not {parameters!r}')
+        if settings not in ("config", "state"):
+            raise ValueError(f'settings is "config" or "state", not {settings!r}')
+        state, recorded = run_settings.read(path)
+        if not recorded:
+            warnings.warn(f"{path} has no record of its run settings (saved before swatplus-bmi "
+                          f"kept one): it reads as stock SWAT+ for every setting ("
+                          + ", ".join(f'{k} "{v}"' for k, v in state.items()) + ")", stacklevel=2)
+        diff = run_settings.differences(state, self._x.settings)
+        if diff and (settings == "config" or parameters == "own"):
+            how = ("a warm start keeps this run's settings: initialize with the state's to start "
+                   "from it" if parameters == "own" else
+                   'load_state(..., settings="state") goes on with the state\'s')
+            raise SettingsMismatch(f"{path} was saved with other run settings than this run's:\n  "
+                                   + "\n  ".join(diff) + f"\n{how}")
         if parameters == "own":
             x = self._x
-            base = Exchange.startup_state(x.executable, path, x.options)
+            base = Exchange.startup_state(x.executable, path, x.settings)
             return x.warm_start(path, base)
-        if parameters != "saved":
-            raise ValueError(f'parameters is "saved" or "own", not {parameters!r}')
         exe, run_dir = self._x.executable, self._x.run_dir
         self._x.stop()
-        self._x = Exchange.load_state(exe, path, run_dir)
+        self._x = Exchange.load_state(exe, path, run_dir, state)
         return None
 
     def get_state(self) -> bytes:
@@ -299,12 +323,12 @@ class SwatPlusBmi(Bmi):
                 tar.add(folder, arcname="state")
             return buf.getvalue()
 
-    def set_state(self, state: bytes) -> None:
-        """Replace this model's run with a state from get_state."""
+    def set_state(self, state: bytes, settings: str = "config") -> None:
+        """Replace this model's run with a state from get_state; ``settings`` as for load_state."""
         with tempfile.TemporaryDirectory() as tmp:
             with tarfile.open(fileobj=io.BytesIO(state), mode="r:gz") as tar:
                 tar.extractall(tmp, filter="data")
-            self.load_state(Path(tmp) / "state")
+            self.load_state(Path(tmp) / "state", settings=settings)
 
     def run_to_end(self) -> None:
         """Run the rest of the simulation without pausing and complete SWAT+'s outputs."""

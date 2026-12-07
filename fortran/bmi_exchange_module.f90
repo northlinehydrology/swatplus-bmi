@@ -2325,6 +2325,8 @@
       character(len=16) :: digest = ""
       integer :: n = 0
       integer :: k = 0
+      logical :: s_held, s_msk, s_land                    !! the run settings the state was saved with
+      character(len=400) :: diff
 
       read (u) magic, digest, days_done, paused_line
       read (u) n
@@ -2377,24 +2379,24 @@
       end if
       if (magic == state_magic_9 .or. magic == state_magic_8 .or. magic == state_magic_7 .or.       &
           magic == state_magic_6) then
-        !! saved by 0.16 or before, with no water table: no layer is held, and the option is
-        !! the one this process was started with
-        hly_held = .false.; sat_day = 0.; nt_day = 0.
+        !! saved by 0.16 or before, with no water table: no layer is held, and held_lateral,
+        !! which didn't exist, was stock
+        hly_held = .false.; sat_day = 0.; nt_day = 0.; s_held = .false.
       else
         read (u) n, k
         if (n /= n_hly .or. k /= size(sat_day)) then
           call reply ("@error the saved state has a different number of HRUs or soil layers")
           error stop 7
         end if
-        read (u) hly_held, held_lat, sat_day, nt_day
+        read (u) hly_held, s_held, sat_day, nt_day
       end if
       if (magic == state_magic .or. magic == state_magic_13 .or. magic == state_magic_12 .or.       &
           magic == state_magic_11) then
-        read (u) exch_msk_daily
+        read (u) s_msk
       else
         !! saved by 0.17 or before: routed as stock (the substeps a daily Muskingum run
-        !! keeps were reset in the state), and goes on that way
-        exch_msk_daily = .false.
+        !! keeps were reset in the state)
+        s_msk = .false.
       end if
       read (u) n
       if (n /= size(chx_day)) then
@@ -2458,10 +2460,25 @@
         chs_seep = 0.; chs_take = 0.; chs_bud = 0.
       end if
       if (magic == state_magic) then
-        read (u) exch_cha_land
+        read (u) s_land
       else
-        !! saved by 0.22 or before: the channels took rain and evaporation as SWAT+ does, and go on that way
-        exch_cha_land = .false.
+        !! saved by 0.22 or before: the channels took rain and evaporation as SWAT+ does
+        s_land = .false.
+      end if
+      !! the run settings: this process was started with the state's (swatplus_bmi.settings, from
+      !! the state's settings.toml), and a load never changes them; a state run otherwise is refused
+      diff = ""
+      if (s_held .neqv. held_lat) diff = trim(diff) // "; held_lateral " //                         &
+          trim(merge("swat", "none", s_held)) // ", this run " // trim(merge("swat", "none", held_lat))
+      if (s_msk .neqv. exch_msk_daily) diff = trim(diff) // "; routing_fix " //                     &
+          trim(merge("muskingum_daily", "none           ", s_msk)) // ", this run " //               &
+          trim(merge("muskingum_daily", "none           ", exch_msk_daily))
+      if (s_land .neqv. exch_cha_land) diff = trim(diff) // "; channel_surface " //                 &
+          trim(merge("land", "swat", s_land)) // ", this run " // trim(merge("land", "swat", exch_cha_land))
+      if (diff /= "") then
+        call reply ("@error the saved state was run with other settings" // trim(diff) //            &
+                    ": its folder's settings.toml has to say what it was run with (SWATPLUS_FIXES.md)")
+        error stop 7
       end if
       call read_units (u)
 

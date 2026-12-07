@@ -1081,6 +1081,29 @@ complete up to the pause. `load_state(path)` carries on from it in a new
 process. `get_state()` and `set_state(bytes)` do the same with the folder as
 bytes. A save is refused for the same open files as a branch.
 
+**The run settings go with the state.** The TOML keys that change what SWAT+
+computes, `held_lateral`, `routing_fix` and `channel_surface`
+(`swatplus_bmi/settings.py`, the one list of them), are SWAT+ start options
+and module flags. A save writes them twice: in `state.bin`, and beside it in
+`settings.toml`, a record a person or a coupling (Basin Ledger's restart
+check) reads without starting SWAT+. A branch keeps them (the forked process
+has them; on Windows the load is started with them). A load reads the record
+first and compares it with the loading run's settings, the config's: a
+difference is refused (`SettingsMismatch`, one line per setting with both
+values) before anything is stopped, so the model goes on as it was;
+`settings="state"` goes on with the state's, and the loading process is
+started with them. A warm start keeps this run's settings, so there a
+difference is always refused. At the saved day `read_head` reads the flags
+`state.bin` holds into locals and refuses (`@error`, then a stop) a state
+run with other settings than the process was started with: a load never
+changes a run's settings. A state saved by 0.22 or before has no record and
+reads as stock for every setting, with a warning; one that was in fact run
+otherwise (routing fix on, saved by 0.18-0.22, say) is refused by SWAT+,
+and a `settings.toml` written into its folder saying what it was run with
+lets it load. A key a record lacks reads as stock, which a state saved
+before that key existed was (`tests/test_state_settings.py`). Until this
+record, a loaded state's flags silently replaced the loading process's.
+
 **The serializer is generated, never written by hand.**
 `tools/gen_serializer.py` reads the release's module declarations and writes
 `bmi_state_module.f90`; `build.sh` runs it for every build. For 62.0.1 that's
@@ -1640,13 +1663,24 @@ ones swatplus-bmi patches are listed in [SWATPLUS_FIXES.md](../SWATPLUS_FIXES.md
     (`tests/test_channel_surface.py`; draft issue in
     docs/upstream-issue-channel-surface.md.)
 
-34. An `object.prt` row of `hyd_typ` `cha_fp` (a channel's channel and
-    floodplain water balance, `hydno` 10) makes `swift_output.f90` write
-    `ob(iob)%hd_aa(10)` to `SWIFT/object_prt.swf`, past the end of
-    `hd_aa`: the file holds whatever memory did (6.9e-20 in one run, 0 in
-    the next). The daily `cha_fp` file itself is right. Not patched; the
-    tests that print `cha_fp` leave that file out of their comparisons.
-    (Found writing `tests/test_channel_surface.py`.)
+34. With the SWIFT export on (`bsn_cc%swift_out` 1: `codes.bsn` is read
+    into `bsn_cc` in order, so it is the file's 6th field, which the
+    editor's header calls `rtu_wq`), an `object.prt` row whose `hyd_typ`
+    numbers past the object's hydrographs (`cha_fp`, a channel's channel
+    and floodplain water balance, is `hydno` 10; a channel has 3) makes
+    `swift_output.f90`, at the end of the run, divide and write
+    `ob(iob)%hd_aa(hydno)`, past the end of `hd_aa`
+    (`ob(iob)%hd_aa(ihyd) = ob(iob)%hd_aa(ihyd) / yrs_print`, line 286).
+    It reads and writes memory that isn't the array's: `SWIFT/object_prt.swf`
+    holds whatever was there (6.9e-20 in one run, 0 in the next), and
+    the write can corrupt the heap, so SWAT+ may crash as the run ends,
+    after its daily outputs are right but before the average annual ones
+    and `success.fin` are written (on Windows, a segmentation fault and
+    exit code 3, in two of three CI runs of PR #29; a build with bounds
+    checked stops there on every run). The daily `cha_fp` file itself is
+    right. Not patched; the tests that print `cha_fp` turn the SWIFT
+    export off. (Found writing `tests/test_channel_surface.py`; the write
+    found by the Windows CI, Dec 6, 2026.)
 
 Items 7–9 and 12 were found by a study's model build (Nov 6, 2026) and
 confirmed by reading the source. Items 10, 11 and 13–15 were found while
@@ -1735,10 +1769,11 @@ none and gives the rating curve the substep's rate, and
 `sd_channel_control3.f90` sets `tsin(1) = ht1` on any daily step. SWAT+ is
 started with `--routing-fix=muskingum_daily`, read into `exch_msk_daily`.
 With `rte_cha` 0, or a sub-daily step, it changes nothing (tested byte for
-byte). A saved state carries the setting (SWXSTATE-11), so a load and a
-branch go on as the run was routed, whatever the loading process was
-started with; a state saved by 0.17 or before loads with it off, as it was
-routed. On `Osu_1hru`'s one 3.4 km channel, a day's pulse has a mean delay
+byte). A saved state carries the setting (SWXSTATE-11, and its
+`settings.toml`), so a load and a branch go on as the run was routed; a
+load into a run started otherwise is refused unless told to take the
+state's (Saving to a file); a state saved by 0.17 or before was routed as
+stock. On `Osu_1hru`'s one 3.4 km channel, a day's pulse has a mean delay
 of 0.64 day at Manning's n 0.05 and 0.69 at 0.10 in stock, and 0.050 and
 0.111 day with the fix; the channel's water balance closes as stock's does
 (`tests/test_routing_fix.py`).
@@ -1748,7 +1783,8 @@ sets the channel's rain to 0 (so `precip` prints 0 and neither `ht1` nor
 `tsin` grows) and `ch_rtmusk.f90` sets its evaporation to 0, with either
 routing method and either step. SWAT+ is started with
 `--channel-surface=land`, read into `exch_cha_land`. A saved state carries
-it (SWXSTATE-14); a state saved by 0.22 or before loads with it off. On
+it (SWXSTATE-14, and its `settings.toml`), checked on a load as the routing
+fix is; a state saved by 0.22 or before ran with it off. On
 `Osu_1hru` each day's channel and floodplain balance (`cha_fp`) closes with
 no rain or evaporation term, a dry channel filling in a storm included,
 with `rte_cha` 1 (routing fix off and on) and 0, and the HRUs and aquifer

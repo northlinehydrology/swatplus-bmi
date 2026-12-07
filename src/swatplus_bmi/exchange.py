@@ -31,6 +31,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import settings as run_settings
+
 PROTOCOL = 6
 
 
@@ -162,10 +164,14 @@ class Exchange:
     """
 
     def __init__(self, executable: str | os.PathLike, run_dir: str | os.PathLike,
-                 options: tuple[str, ...] = ()):
+                 settings: dict[str, str] | None = None):
+        """SWAT+ started in ``run_dir`` with the run ``settings`` (``swatplus_bmi.settings``;
+        stock where None or silent)."""
         self.run_dir = Path(run_dir)
         self.executable = Path(executable)
-        self.options = tuple(options)
+        self.settings = run_settings.STOCK | (settings or {})
+        self.options = run_settings.options(self.settings)
+        options = self.options
         self.days_done = 0
         self.ended = False
         self.year = 0
@@ -404,7 +410,7 @@ class Exchange:
             raise FileExistsError(f"{new} already exists")
         with tempfile.TemporaryDirectory(prefix="swatplus-branch-") as tmp:
             saved = self.save_state(Path(tmp) / "state")
-            return Exchange.load_state(self.executable, saved, new)
+            return Exchange.load_state(self.executable, saved, new, self.settings)
 
     def save_state(self, path: str | os.PathLike) -> Path:
         """Save SWAT+'s state at this pause to the folder ``path``.
@@ -412,7 +418,8 @@ class Exchange:
         The folder holds ``state.bin`` (every module variable, written by
         the generated serializer, and the values set for the next day) and
         ``run/``, a copy of the run folder with every output file complete
-        up to this pause. SWAT+ refuses to save when a file it has open
+        up to this pause, and ``settings.toml``, the run settings it was started
+        with (``swatplus_bmi.settings``). SWAT+ refuses to save when a file it has open
         couldn't be carried: one outside the run folder, or one it reads a
         day at a time (gwflow's chan_depth.gw and pond_div.gw).
         """
@@ -431,11 +438,16 @@ class Exchange:
             raise
         shutil.copytree(self.run_dir, out / "run", ignore=shutil.ignore_patterns("exchange.err"))
         (out / "day").write_text(f"{self.days_done}\n")
+        from . import __version__
+        run_settings.write(out, self.settings, __version__)
         return out
 
     @classmethod
-    def load_state(cls, executable, path: str | os.PathLike, run_dir: str | os.PathLike) -> "Exchange":
-        """A new SWAT+ process in ``run_dir`` with the state saved in ``path``.
+    def load_state(cls, executable, path: str | os.PathLike, run_dir: str | os.PathLike,
+                   settings: dict[str, str] | None = None) -> "Exchange":
+        """A new SWAT+ process in ``run_dir`` with the state saved in ``path``, started with the
+        run ``settings`` the state was saved with: SWAT+ refuses the state at the saved day if
+        ``state.bin`` holds others (``swatplus_bmi.settings``).
 
         ``run_dir`` becomes a copy of the saved run folder. SWAT+ starts
         there, runs forward to the saved day without computing it, reads the
@@ -447,7 +459,7 @@ class Exchange:
         if run.exists():
             shutil.rmtree(run)
         shutil.copytree(src / "run", run)
-        x = cls(executable, run)
+        x = cls(executable, run, settings)
         q = lambda p: '"' + str(p).replace('"', '') + '"'
         x._send(f"load {q(src / 'state.bin')}")
         x._expect("@restore")
@@ -461,7 +473,8 @@ class Exchange:
         return x
 
     @classmethod
-    def startup_state(cls, executable, path: str | os.PathLike, options: tuple[str, ...] = ()) -> Path:
+    def startup_state(cls, executable, path: str | os.PathLike,
+                      settings: dict[str, str] | None = None) -> Path:
         """The state the run saved in ``path`` had right after its startup, as a saved state folder.
 
         Made once, by starting SWAT+ on a copy of the saved run folder's input files (the same
@@ -476,7 +489,7 @@ class Exchange:
         with tempfile.TemporaryDirectory(prefix="swatplus-startup-", dir=src) as tmp:
             run = Path(tmp) / "run"
             shutil.copytree(src / "run", run, ignore=shutil.ignore_patterns("exchange.err", "startup"))
-            x = cls(executable, run, options)
+            x = cls(executable, run, settings)
             try:
                 made = x.save_state(Path(tmp) / "startup")
             finally:
