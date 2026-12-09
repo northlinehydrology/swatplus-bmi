@@ -3,7 +3,7 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
-## Unreleased
+## 0.23.0 (2026-12-09)
 
 - An opt-in fix for rain and evaporation SWAT+ 62.0.1 counts twice on a channel's footprint:
   `channel_surface = "land"` in the TOML config (`patches/62.0.1/0006-channel-surface-opt-in.patch`).
