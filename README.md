@@ -79,7 +79,8 @@ flowchart LR
   sockets. Any language that can write and read lines and bytes could drive SWAT+ the same way.
 - **Python's side.** `SwatPlusBmi` is a BMI 2.0 model: `initialize`, `update`, `update_until`,
   `get_value`, `set_value`, grids and time functions. Each SWAT+ object type (channels,
-  aquifers, point sources, water users) is a BMI grid of points.
+  aquifers, point sources, HRUs) is a BMI grid of points; those with no location (water users,
+  landscape units, the basin) are BMI vectors.
 
 Snapshots work two ways:
 
@@ -481,10 +482,11 @@ ahead. 15 names SWAT+ 62.0.1 has code for are in neither editor list (`nperco_h`
 ### Objects and grids
 
 Each SWAT+ object type is a BMI grid of type `points`: one point per object, longitude as x and
-latitude as y (water users have no location: NaN). `get_grid_object_names(grid)` gives the
-SWAT+ object names, and `get_object_index(var, name)` gives an object's index. Grids with no
-objects in a project are left out. Landscape units and the basin (for the
-`lsunit_*` and `basin_*` reads below) have no location either.
+latitude as y. `get_grid_object_names(grid)` gives the SWAT+ object names, and
+`get_object_index(var, name)` gives an object's index. Grids with no objects in a project are
+left out. Water users (places of use), landscape units and the basin (for the `lsunit_*` and
+`basin_*` reads below) have no location: their grids are of type `vector`, BMI's list of items
+without coordinates (rank 1; x and y are NaN).
 
 ## Variables
 
@@ -601,8 +603,10 @@ instead).
 
 Besides the variables above, every column of SWAT+'s daily output records can be read, under
 SWAT+'s own names and units: `<file>:<column>`, the daily file without `_day.txt` and the column
-as its header prints it, in the units printed under it. `hru_wb:perc` is `perc` in
-`hru_wb_day.txt`, in mm; `channel_sd:no3_out` is `no3_out` in `channel_sd_day.txt`, in kgN.
+as its header prints it, in the units printed under it, written as UDUNITS strings, as BMI asks:
+`kgha` is `kg ha-1`, `kgN` is `kg` (of nitrogen), `----` is `1`, and SWAT+'s `tons`, metric, is `t`
+(UDUNITS reads `tons` as the U.S. short ton). The values are SWAT+'s. `hru_wb:perc` is `perc` in
+`hru_wb_day.txt`, in mm; `channel_sd:no3_out` is `no3_out` in `channel_sd_day.txt`, in kg.
 They're read-only, and they're there whether or not the file is printed. The files covered are
 `hru_wb`, `hru_nb`, `hru_ls`, `hru_pw`, `lsunit_wb`, `lsunit_nb`, `lsunit_ls`, `lsunit_pw`,
 `basin_wb`, `basin_nb`, `basin_ls`, `basin_pw`, `aquifer` and `channel_sd`: 360 columns in
@@ -731,7 +735,10 @@ BMI 2.0 has no state functions. The wrapper adds `save_state`, `load_state`, `ge
 - **A set SWAT+ wouldn't use is an error.** Only daily point sources inside their recall file's
   years can be set; a value must be a finite number; `set_value_at_indices` needs one value per
   index. A groundwater exchange on a channel of no length (`len` under 1 m) is refused, since
-  SWAT+ passes such a channel's inflow straight on.
+  SWAT+ passes such a channel's inflow straight on. A set that provably changes nothing is
+  taken as that, so what `get_value` gives can be set back: NaN where the read is NaN (no
+  record that day, none computed), and a constituent mass of 0 on a channel with no gain set
+  or into a soil layer with no groundwater set.
 - **A mass goes in with a gain, and comes out at the outflow's concentration.** Set the day's
   groundwater gain before its mass; a mass set with a loss, or a loss set after a mass, is
   refused. A load can't be set on a diversion (a negative point source), which SWAT+ gives the
@@ -996,6 +1003,8 @@ folders once it passes (set `SWATPLUS_BMI_KEEP_RUNS=1` to keep them).
 | Stepping changes nothing | the same, stepped one day at a time and in chunks, 14 and 46 years |
 | Values read are SWAT+'s | every variable, every day, against SWAT+'s daily output files |
 | Every printed daily column | each generated read, every object, every day, against the printed file; NaN in skipped years |
+| Units | every variable's units a UDUNITS string (checked with gimli.units, as bmi-tester does); SWAT+'s tons converting as metric tonnes |
+| BMI conformance | CSDMS's bmi-tester, every stage, with its unit checks, on Osu_1hru and Ames_sub1 (`tools/bmi_conformance.py`; bmi-tester pinned to CSDMS's main, whose checks know BMI 2.0's `points` grids) |
 | Parameters at initialize | changes through the config against stock SWAT+ given the same `calibration.cal`, byte for byte; objects and conditions by the first day's curve number; every refusal |
 | Arrays cross exactly | any 8-byte bit pattern (zeros of both signs, subnormals, the largest reals, infinities, NaN payloads, 300,000 random patterns) sent to SWAT+ and back unchanged; 4-byte values set read back to the bit; a refused command leaves both ends in step, on a branch too |
 | Set values take effect exactly | a set withdrawal leaves the channel short by exactly that water; balances close |
@@ -1011,8 +1020,9 @@ folders once it passes (set `SWATPLUS_BMI_KEEP_RUNS=1` to keep them).
 | Saved locals | a build that resets them on every call matches stock, except the listed ones |
 | Unset memory | stock SWAT+ run with its memory filled with a pattern matches stock, except `cons_bmix` in `hru_carbvars.txt`, which SWAT+ never sets below the mixing depth and the comparisons leave out |
 
-CI (GitHub Actions) runs the suite on Ubuntu and macOS on every push. Each night it also runs the full-length tests and builds SWAT+
-main with the current patch, as an early warning for the next SWAT+ release.
+CI (GitHub Actions) runs the suite and CSDMS's BMI conformance tests on Ubuntu, macOS and Windows on every push. Each night it
+also runs the full-length tests, builds SWAT+ main with the current patch, as an early warning for the next SWAT+ release, and
+runs the conformance tests on bmi-tester's newest main, past the pin.
 
 ## AI use
 

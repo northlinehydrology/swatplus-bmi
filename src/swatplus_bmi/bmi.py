@@ -45,6 +45,8 @@ __all__ = ["SwatPlusBmi"]
 
 GRID_ORDER = ["cha", "aqu", "rec", "pou", "hru", "hly", "pcp", "tmp", "slr", "hmd", "wnd",
               "lsu", "bsn", "res"]           # reservoirs last (0.11.0), so earlier grids keep their ids
+# object types SWAT+ gives no location: BMI vector grids (items without coordinates; x and y are NaN), not points
+NO_LOCATION = {"lsu", "bsn", "pou"}
 
 # weather record variables, and the days from the coming day to the first record
 # SWAT+ hasn't read (precipitation is read a day ahead)
@@ -482,6 +484,13 @@ class SwatPlusBmi(Bmi):
         n = self.get_grid_size(self.get_var_grid(name))
         if len(inds) and (inds.min() < 0 or inds.max() >= n):
             raise IndexError(f"{name}: indices must be 0 to {n - 1}")
+        nan = np.isnan(src)
+        if nan.any():
+            # NaN where the read gives NaN (no record that day, none computed) changes nothing: it is
+            # taken as that and not sent, so what get_value gives can be set back. NaN anywhere else is
+            # refused below, as is any other value SWAT+ wouldn't use
+            same = nan & np.isnan(self._x.get_at(name, inds))
+            inds, src = inds[~same], src[~same]
         if not np.isfinite(src).all():
             raise ValueError(f"{name}: values must be finite numbers")
         if (name == "point_source_water__volume_flow_rate" and np.any(src < 0)
@@ -504,11 +513,13 @@ class SwatPlusBmi(Bmi):
     # -- grids ----------------------------------------------------------
 
     def get_grid_type(self, grid: int) -> str:
-        self._grids[grid]
-        return "points"
+        """``points`` for objects with a location; ``vector``, a list of items with no coordinates, for landscape
+        units, the basin and places of use (NO_LOCATION), which SWAT+ gives no location."""
+        return "vector" if self._grids[grid].name in NO_LOCATION else "points"
 
     def get_grid_rank(self, grid: int) -> int:
-        return 2 if self._grids[grid].z is None else 3
+        g = self._grids[grid]
+        return 1 if g.name in NO_LOCATION else 2 if g.z is None else 3
 
     def get_grid_size(self, grid: int) -> int:
         return self._grids[grid].size
@@ -533,7 +544,7 @@ class SwatPlusBmi(Bmi):
         return 0
 
     def _not_points(self, *args, **kwargs):
-        raise NotImplementedError("SWAT+ grids are points; this applies to other grid types")
+        raise NotImplementedError("SWAT+ grids are points or vectors; this applies to other grid types")
 
     def get_grid_z(self, grid: int, z: np.ndarray) -> np.ndarray:
         """Soil layers (grid ``hly``): each layer's mid-depth below the surface, m."""

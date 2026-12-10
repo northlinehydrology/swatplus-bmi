@@ -6,6 +6,8 @@
 #   new patch. Main is not supported; a failure here doesn't fail the run.
 # latest: the supported SWAT+ release against the newest release of every Python dependency, on the oldest and
 #   newest supported Python, so an upstream release that breaks the package shows up before users hit it.
+# bmi-tester: CSDMS's BMI conformance tests from the newest commit on bmi-tester's main, past the one pyproject.toml
+#   pins, as an early warning of a change in what the tests ask. Not pinned; a failure here doesn't fail the run.
 
 name: nightly
 
@@ -60,3 +62,19 @@ jobs:
       - run: uv run --no-sync pytest -q
       - if: failure()
         run: tail -50 build/*/*.log || true
+
+  bmi-tester:
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    name: bmi-tester main, past the pin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: uv run ./build.sh --jobs 4 --tag 62.0.1
+      - name: The newest bmi-tester on CSDMS's main
+        run: |
+          uv pip install --upgrade "bmi-tester[units] @ git+https://github.com/csdms/bmi-tester"
+          uv run --no-sync python -c "import bmi_tester; print('bmi-tester', bmi_tester.__version__)"
+      - run: |
+          uv run --no-sync python tools/bmi_conformance.py Osu_1hru
+          uv run --no-sync python tools/bmi_conformance.py Ames_sub1

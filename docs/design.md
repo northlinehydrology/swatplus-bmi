@@ -337,6 +337,10 @@ is a read-only variable named `<file>:<column>`: the daily file without
 `aquifer:rchrg`, `channel_sd:flo_out`), in the units printed under it. No
 conversion and no new names: these are SWAT+'s own, for anyone who knows
 the output files, and the curated CSDMS names stay the ones to couple with.
+The unit labels are written as UDUNITS strings for `get_var_units`
+(`exchange.UDUNITS`: `kgha` as `kg ha-1`, `----` as `1`, and `tons`, the
+metric tonne, as `t`, since UDUNITS reads `tons` as the U.S. short ton);
+the catalog itself keeps SWAT+'s labels.
 
 - **Generated, not hand-written.** `tools/gen_reads.py` reads this release's
   source at build time (before the state serializer) and writes
@@ -381,8 +385,9 @@ Each object type is one BMI grid of type `points`: one point per SWAT+
 object, in the order of SWAT+'s input files, longitude as x and latitude as
 y. BMI has no element names, so the wrapper adds
 `get_grid_object_names(grid)` and `get_object_index(var, name)`, which use
-SWAT+'s object names (`cha01`). Places of use have no location; their
-coordinates are NaN. Grids with no objects in a project are left out, along
+SWAT+'s object names (`cha01`). Places of use, landscape units and the
+basin have no location: their grids are BMI `vector` grids (rank 1), and
+their coordinates are NaN. Grids with no objects in a project are left out, along
 with their variables.
 
 ### The groundwater exchange with channels
@@ -763,7 +768,13 @@ Saved states carry what is set and what went in (`SWXSTATE-8`); a state saved by
 - A set value applies to the next day only. Anything SWAT+ would not use
   as given is refused with `@error` (an `ExchangeError` in Python), never
   accepted and dropped: a value that isn't a finite number, or is too large
-  for a 4-byte real, and the cases below.
+  for a 4-byte real, and the cases below. The one exception is a set that
+  provably changes nothing, which is taken as that, so a client (CSDMS's
+  bmi-tester among them) can set back what it read: NaN where the read is
+  NaN (no record that day, none computed; Python drops those indices
+  before sending), and a constituent mass of 0 on a channel with no gain
+  set, or into a soil layer with no groundwater set (the exchange returns
+  before its refusal, since no mass can be pending).
 - **Point sources** (`rec`) must be daily recall objects (type 1). The
   value replaces the recall file's flow for that day; the other
   constituents stay as in the file. Refused: sub-daily, monthly, yearly and
