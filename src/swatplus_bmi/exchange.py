@@ -100,6 +100,15 @@ class Variable:
     units: str
 
 
+# SWAT+'s printed unit labels (a generated variable's units are the ones printed under its column) as UDUNITS
+# strings, which BMI's get_var_units gives: the labels UDUNITS can't read, and "tons", which it reads as the U.S.
+# short ton (907.18474 kg) where SWAT+ means the metric tonne. kgN and kgP are kilograms of nitrogen and phosphorus,
+# kg/ha_N and kg/ha_P kilograms of them per hectare; "----", "---" and "frac" are dimensionless. The values are
+# unchanged. Every label 62.0.1's printed daily columns use is here or already a UDUNITS string (tests/test_units.py)
+UDUNITS = {"kgha": "kg ha-1", "kg/ha_N": "kg ha-1", "kg/ha_P": "kg ha-1", "kgN": "kg", "kgP": "kg",
+           "tons": "t", "tha": "t ha-1", "mj/m^2": "MJ m-2", "----": "1", "---": "1", "frac": "1"}
+
+
 @dataclasses.dataclass
 class Catalog:
     protocol: int
@@ -268,7 +277,7 @@ class Exchange:
                                     col(4) if rows and len(rows[0]) > 4 else None)
             elif word == "@var":
                 name, grid, role, units = rest.split(maxsplit=3)
-                variables[name] = Variable(name, grid, role, units)
+                variables[name] = Variable(name, grid, role, UDUNITS.get(units, units))
             else:
                 info[word] = rest.split()
         protocol = int(info["@hello"][1])

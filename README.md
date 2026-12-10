@@ -601,8 +601,10 @@ instead).
 
 Besides the variables above, every column of SWAT+'s daily output records can be read, under
 SWAT+'s own names and units: `<file>:<column>`, the daily file without `_day.txt` and the column
-as its header prints it, in the units printed under it. `hru_wb:perc` is `perc` in
-`hru_wb_day.txt`, in mm; `channel_sd:no3_out` is `no3_out` in `channel_sd_day.txt`, in kgN.
+as its header prints it, in the units printed under it, written as UDUNITS strings, as BMI asks:
+`kgha` is `kg ha-1`, `kgN` is `kg` (of nitrogen), `----` is `1`, and SWAT+'s `tons`, metric, is `t`
+(UDUNITS reads `tons` as the U.S. short ton). The values are SWAT+'s. `hru_wb:perc` is `perc` in
+`hru_wb_day.txt`, in mm; `channel_sd:no3_out` is `no3_out` in `channel_sd_day.txt`, in kg.
 They're read-only, and they're there whether or not the file is printed. The files covered are
 `hru_wb`, `hru_nb`, `hru_ls`, `hru_pw`, `lsunit_wb`, `lsunit_nb`, `lsunit_ls`, `lsunit_pw`,
 `basin_wb`, `basin_nb`, `basin_ls`, `basin_pw`, `aquifer` and `channel_sd`: 360 columns in
@@ -1001,6 +1003,8 @@ folders once it passes (set `SWATPLUS_BMI_KEEP_RUNS=1` to keep them).
 | Set values take effect exactly | a set withdrawal leaves the channel short by exactly that water; balances close |
 | Setting SWAT+'s own value back | point source flow and loads, demand and soil layer temperature set every day to SWAT+'s own: stock output, byte for byte |
 | Chemistry | reads against SWAT+'s salt and nutrient outputs; a gain's mass arrives exactly; a loss takes the outflow's concentration; the channel's salt balance closes |
+| Units | every variable's units a UDUNITS string (checked with gimli.units, as bmi-tester does); SWAT+'s tons converting as metric tonnes |
+| BMI conformance | CSDMS's bmi-tester, every stage, with its unit checks, on Osu_1hru and Ames_sub1 (`tools/bmi_conformance.py`; bmi-tester pinned to CSDMS's main, whose checks know BMI 2.0's `points` grids) |
 | A set state | a soil temperature set for a day holds that day, then carries on as SWAT+'s own; bulk and single sets give the same run |
 | Sets stay in bounds | every kind of set, run on a build with array bounds checked |
 | Refusals | every set or snapshot the wrapper can't carry out faithfully raises an error |

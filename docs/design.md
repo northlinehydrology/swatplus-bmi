@@ -337,6 +337,10 @@ is a read-only variable named `<file>:<column>`: the daily file without
 `aquifer:rchrg`, `channel_sd:flo_out`), in the units printed under it. No
 conversion and no new names: these are SWAT+'s own, for anyone who knows
 the output files, and the curated CSDMS names stay the ones to couple with.
+The unit labels are written as UDUNITS strings for `get_var_units`
+(`exchange.UDUNITS`: `kgha` as `kg ha-1`, `----` as `1`, and `tons`, the
+metric tonne, as `t`, since UDUNITS reads `tons` as the U.S. short ton);
+the catalog itself keeps SWAT+'s labels.
 
 - **Generated, not hand-written.** `tools/gen_reads.py` reads this release's
   source at build time (before the state serializer) and writes
