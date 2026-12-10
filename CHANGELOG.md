@@ -15,6 +15,9 @@ SWAT+ releases each version supports are in COMPATIBILITY.md.
   where the read is NaN (no record that day, none computed), and a constituent mass of 0 on a channel with no gain
   set, or into a soil layer with no groundwater set. Any value SWAT+ wouldn't use is still refused. The exchange
   change needs a rebuild.
+- CSDMS's BMI conformance tests (bmi-tester, every stage, with its unit checks; `tools/bmi_conformance.py`) on both
+  example projects, in CI on Linux, macOS and Windows and each night. bmi-tester is pinned to CSDMS's main (e2d626a),
+  whose checks know BMI 2.0's `points` grids.
 
 ## 0.23.0 (2026-12-09)
 

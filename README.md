@@ -1003,13 +1003,13 @@ folders once it passes (set `SWATPLUS_BMI_KEEP_RUNS=1` to keep them).
 | Stepping changes nothing | the same, stepped one day at a time and in chunks, 14 and 46 years |
 | Values read are SWAT+'s | every variable, every day, against SWAT+'s daily output files |
 | Every printed daily column | each generated read, every object, every day, against the printed file; NaN in skipped years |
+| Units | every variable's units a UDUNITS string (checked with gimli.units, as bmi-tester does); SWAT+'s tons converting as metric tonnes |
+| BMI conformance | CSDMS's bmi-tester, every stage, with its unit checks, on Osu_1hru and Ames_sub1 (`tools/bmi_conformance.py`; bmi-tester pinned to CSDMS's main, whose checks know BMI 2.0's `points` grids) |
 | Parameters at initialize | changes through the config against stock SWAT+ given the same `calibration.cal`, byte for byte; objects and conditions by the first day's curve number; every refusal |
 | Arrays cross exactly | any 8-byte bit pattern (zeros of both signs, subnormals, the largest reals, infinities, NaN payloads, 300,000 random patterns) sent to SWAT+ and back unchanged; 4-byte values set read back to the bit; a refused command leaves both ends in step, on a branch too |
 | Set values take effect exactly | a set withdrawal leaves the channel short by exactly that water; balances close |
 | Setting SWAT+'s own value back | point source flow and loads, demand and soil layer temperature set every day to SWAT+'s own: stock output, byte for byte |
 | Chemistry | reads against SWAT+'s salt and nutrient outputs; a gain's mass arrives exactly; a loss takes the outflow's concentration; the channel's salt balance closes |
-| Units | every variable's units a UDUNITS string (checked with gimli.units, as bmi-tester does); SWAT+'s tons converting as metric tonnes |
-| BMI conformance | CSDMS's bmi-tester, every stage, with its unit checks, on Osu_1hru and Ames_sub1 (`tools/bmi_conformance.py`; bmi-tester pinned to CSDMS's main, whose checks know BMI 2.0's `points` grids) |
 | A set state | a soil temperature set for a day holds that day, then carries on as SWAT+'s own; bulk and single sets give the same run |
 | Sets stay in bounds | every kind of set, run on a build with array bounds checked |
 | Refusals | every set or snapshot the wrapper can't carry out faithfully raises an error |
@@ -1020,8 +1020,9 @@ folders once it passes (set `SWATPLUS_BMI_KEEP_RUNS=1` to keep them).
 | Saved locals | a build that resets them on every call matches stock, except the listed ones |
 | Unset memory | stock SWAT+ run with its memory filled with a pattern matches stock, except `cons_bmix` in `hru_carbvars.txt`, which SWAT+ never sets below the mixing depth and the comparisons leave out |
 
-CI (GitHub Actions) runs the suite on Ubuntu and macOS on every push. Each night it also runs the full-length tests and builds SWAT+
-main with the current patch, as an early warning for the next SWAT+ release.
+CI (GitHub Actions) runs the suite and CSDMS's BMI conformance tests on Ubuntu, macOS and Windows on every push. Each night it
+also runs the full-length tests, builds SWAT+ main with the current patch, as an early warning for the next SWAT+ release, and
+runs the conformance tests on bmi-tester's newest main, past the pin.
 
 ## AI use
 
