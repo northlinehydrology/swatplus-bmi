@@ -735,7 +735,10 @@ BMI 2.0 has no state functions. The wrapper adds `save_state`, `load_state`, `ge
 - **A set SWAT+ wouldn't use is an error.** Only daily point sources inside their recall file's
   years can be set; a value must be a finite number; `set_value_at_indices` needs one value per
   index. A groundwater exchange on a channel of no length (`len` under 1 m) is refused, since
-  SWAT+ passes such a channel's inflow straight on.
+  SWAT+ passes such a channel's inflow straight on. A set that provably changes nothing is
+  taken as that, so what `get_value` gives can be set back: NaN where the read is NaN (no
+  record that day, none computed), and a constituent mass of 0 on a channel with no gain set
+  or into a soil layer with no groundwater set.
 - **A mass goes in with a gain, and comes out at the outflow's concentration.** Set the day's
   groundwater gain before its mass; a mass set with a loss, or a loss set after a mass, is
   refused. A load can't be set on a diversion (a negative point source), which SWAT+ gives the

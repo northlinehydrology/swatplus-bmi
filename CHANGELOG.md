@@ -11,6 +11,10 @@ SWAT+ releases each version supports are in COMPATIBILITY.md.
   `kgha` is now `kg ha-1`, `tons` is `t`, `----` is `1`, and so on (`exchange.UDUNITS`). The values are unchanged.
 - Places of use, landscape units and the basin, which SWAT+ gives no location, are BMI `vector` grids (rank 1), not
   `points` with NaN coordinates.
+- A set that changes nothing is taken as that instead of refused, so what `get_value` gives can be set back: NaN
+  where the read is NaN (no record that day, none computed), and a constituent mass of 0 on a channel with no gain
+  set, or into a soil layer with no groundwater set. Any value SWAT+ wouldn't use is still refused. The exchange
+  change needs a rebuild.
 
 ## 0.23.0 (2026-12-09)
 

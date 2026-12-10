@@ -484,6 +484,13 @@ class SwatPlusBmi(Bmi):
         n = self.get_grid_size(self.get_var_grid(name))
         if len(inds) and (inds.min() < 0 or inds.max() >= n):
             raise IndexError(f"{name}: indices must be 0 to {n - 1}")
+        nan = np.isnan(src)
+        if nan.any():
+            # NaN where the read gives NaN (no record that day, none computed) changes nothing: it is
+            # taken as that and not sent, so what get_value gives can be set back. NaN anywhere else is
+            # refused below, as is any other value SWAT+ wouldn't use
+            same = nan & np.isnan(self._x.get_at(name, inds))
+            inds, src = inds[~same], src[~same]
         if not np.isfinite(src).all():
             raise ValueError(f"{name}: values must be finite numbers")
         if (name == "point_source_water__volume_flow_rate" and np.any(src < 0)

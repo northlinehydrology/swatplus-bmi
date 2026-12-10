@@ -3468,6 +3468,8 @@
           msg = "a mass with groundwater into the soil can't be negative"
           return
         end if
+        !! no groundwater set into the layer, so no mass can be pending: a mass of 0 changes nothing
+        if (v == 0.d0 .and. .not. hly_gw_on(i)) return
         if (.not. hly_gw_on(i) .or. (v > 0.d0 .and. hly_gw(i) <= 0.)) then
           msg = "no groundwater is set into that layer for the next day; set " //                   &
                 "soil_layer_water__groundwater_inflow_rate first: the mass comes with the water"
@@ -3575,6 +3577,8 @@
         call check_exchange (i, msg)
         if (msg /= "") return
         if (.not. (chx_on(i) .and. chx_flo(i) > 0.)) then
+          !! no gain, so no mass can be pending: a mass of 0 changes nothing, and is taken as that
+          if (v == 0.d0) return
           msg = "set channel " // trim(ob(sp_ob1%chandeg + i - 1)%name) // "'s groundwater gain " //  &
                 "for the day first: a mass goes in with a gain, and a loss takes the outflow's own concentration"
           return

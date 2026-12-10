@@ -768,7 +768,13 @@ Saved states carry what is set and what went in (`SWXSTATE-8`); a state saved by
 - A set value applies to the next day only. Anything SWAT+ would not use
   as given is refused with `@error` (an `ExchangeError` in Python), never
   accepted and dropped: a value that isn't a finite number, or is too large
-  for a 4-byte real, and the cases below.
+  for a 4-byte real, and the cases below. The one exception is a set that
+  provably changes nothing, which is taken as that, so a client (CSDMS's
+  bmi-tester among them) can set back what it read: NaN where the read is
+  NaN (no record that day, none computed; Python drops those indices
+  before sending), and a constituent mass of 0 on a channel with no gain
+  set, or into a soil layer with no groundwater set (the exchange returns
+  before its refusal, since no mass can be pending).
 - **Point sources** (`rec`) must be daily recall objects (type 1). The
   value replaces the recall file's flow for that day; the other
   constituents stay as in the file. Refused: sub-daily, monthly, yearly and
