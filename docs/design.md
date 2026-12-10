@@ -385,8 +385,9 @@ Each object type is one BMI grid of type `points`: one point per SWAT+
 object, in the order of SWAT+'s input files, longitude as x and latitude as
 y. BMI has no element names, so the wrapper adds
 `get_grid_object_names(grid)` and `get_object_index(var, name)`, which use
-SWAT+'s object names (`cha01`). Places of use have no location; their
-coordinates are NaN. Grids with no objects in a project are left out, along
+SWAT+'s object names (`cha01`). Places of use, landscape units and the
+basin have no location: their grids are BMI `vector` grids (rank 1), and
+their coordinates are NaN. Grids with no objects in a project are left out, along
 with their variables.
 
 ### The groundwater exchange with channels

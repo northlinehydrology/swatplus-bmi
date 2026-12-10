@@ -79,7 +79,8 @@ flowchart LR
   sockets. Any language that can write and read lines and bytes could drive SWAT+ the same way.
 - **Python's side.** `SwatPlusBmi` is a BMI 2.0 model: `initialize`, `update`, `update_until`,
   `get_value`, `set_value`, grids and time functions. Each SWAT+ object type (channels,
-  aquifers, point sources, water users) is a BMI grid of points.
+  aquifers, point sources, HRUs) is a BMI grid of points; those with no location (water users,
+  landscape units, the basin) are BMI vectors.
 
 Snapshots work two ways:
 
@@ -481,10 +482,11 @@ ahead. 15 names SWAT+ 62.0.1 has code for are in neither editor list (`nperco_h`
 ### Objects and grids
 
 Each SWAT+ object type is a BMI grid of type `points`: one point per object, longitude as x and
-latitude as y (water users have no location: NaN). `get_grid_object_names(grid)` gives the
-SWAT+ object names, and `get_object_index(var, name)` gives an object's index. Grids with no
-objects in a project are left out. Landscape units and the basin (for the
-`lsunit_*` and `basin_*` reads below) have no location either.
+latitude as y. `get_grid_object_names(grid)` gives the SWAT+ object names, and
+`get_object_index(var, name)` gives an object's index. Grids with no objects in a project are
+left out. Water users (places of use), landscape units and the basin (for the `lsunit_*` and
+`basin_*` reads below) have no location: their grids are of type `vector`, BMI's list of items
+without coordinates (rank 1; x and y are NaN).
 
 ## Variables
 

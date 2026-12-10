@@ -9,6 +9,8 @@ SWAT+ releases each version supports are in COMPATIBILITY.md.
   which UDUNITS can't read (`kgha`, `kgN`, `----`, `mj/m^2` and others), and `tons`, which UDUNITS reads as the
   U.S. short ton (907.18 kg) where SWAT+ means the metric tonne: a caller converting through UDUNITS was 9.3% low.
   `kgha` is now `kg ha-1`, `tons` is `t`, `----` is `1`, and so on (`exchange.UDUNITS`). The values are unchanged.
+- Places of use, landscape units and the basin, which SWAT+ gives no location, are BMI `vector` grids (rank 1), not
+  `points` with NaN coordinates.
 
 ## 0.23.0 (2026-12-09)
 
