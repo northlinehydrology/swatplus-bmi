@@ -524,7 +524,7 @@ objects in a project are left out. Landscape units and the basin (for the
 | `soil_water__percolation_rate` | HRUs | no | m s-1 | `perc` in `hru_wb_day.txt`: water leaving the bottom of the soil profile, recharge HRU by HRU |
 | `land_surface__evapotranspiration_rate` | HRUs | no | m s-1 | `et` |
 | `land_surface__potential_evapotranspiration_rate` | HRUs | no | m s-1 | `pet` |
-| `land_surface_water__runoff_rate` | HRUs | no | m s-1 | `surq_gen` in `hru_wb_day.txt`: the day's surface runoff generated on the HRU |
+| `land_surface_water__runoff_rate` | HRUs | no | m s-1 | `surq_gen` in `hru_wb_day.txt`: the day's surface runoff leaving the HRU, after SWAT+'s surface runoff lag; the runoff generated on the day is `hru_wb:surq_cont` |
 | `soil_water__lateral_flow_rate` | HRUs | no | m s-1 | `latq`: lateral flow out of the soil profile |
 | `snowpack__melt_rate` | HRUs | no | m s-1 | `snomlt`: the day's snowmelt, water equivalent |
 | `soil_water__depth` | HRUs | no | m | `sw_final`: the profile's water above the wilting point |
