@@ -5,7 +5,8 @@ prints it (hwb_d(j)%cn). exch_hru_cn, the line after sq_dailycn, replaces cnday(
 set for the day and keeps the day's value, set or SWAT+'s own, for the read; with nothing set,
 or with the exchange mode off, it changes nothing. Nothing later in the day computes cnday again
 on the curve number path; Green-Ampt (sq_greenampt) does, step by step, so a set is refused
-there. bmi_exchange_module.f90; tests/test_curve_number.py.
+there. The hook also keeps the day's effective precipitation (precip_eff), which sq_daycn splits
+with the curve number, for a read. bmi_exchange_module.f90; tests/test_curve_number.py.
 
 diff --git a/src/surface.f90 b/src/surface.f90
 --- a/src/surface.f90
