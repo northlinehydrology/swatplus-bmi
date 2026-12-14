@@ -524,7 +524,7 @@ objects in a project are left out. Landscape units and the basin (for the
 | `soil_water__percolation_rate` | HRUs | no | m s-1 | `perc` in `hru_wb_day.txt`: water leaving the bottom of the soil profile, recharge HRU by HRU |
 | `land_surface__evapotranspiration_rate` | HRUs | no | m s-1 | `et` |
 | `land_surface__potential_evapotranspiration_rate` | HRUs | no | m s-1 | `pet` |
-| `land_surface_water__runoff_rate` | HRUs | no | m s-1 | `surq_gen` in `hru_wb_day.txt`: the day's surface runoff generated on the HRU |
+| `land_surface_water__runoff_rate` | HRUs | no | m s-1 | `surq_gen` in `hru_wb_day.txt`: the day's surface runoff leaving the HRU, after SWAT+'s surface runoff lag; the runoff generated on the day is `hru_wb:surq_cont` |
 | `soil_water__lateral_flow_rate` | HRUs | no | m s-1 | `latq`: lateral flow out of the soil profile |
 | `snowpack__melt_rate` | HRUs | no | m s-1 | `snomlt`: the day's snowmelt, water equivalent |
 | `soil_water__depth` | HRUs | no | m | `sw_final`: the profile's water above the wilting point |
@@ -539,6 +539,9 @@ objects in a project are left out. Landscape units and the basin (for the
 | `soil_surface_cover__mass-per-area_density` | HRUs | yes (the next day) | kg m-2 | the soil cover that scales the day's soil evaporation (`et_act.f90`): SWAT+'s is the above-ground plant mass plus the residue; read after the day, the cover used, NaN on a day none was computed |
 | `land_vegetation__above-ground_mass-per-area_density`, `land_vegetation_leaf__mass-per-area_density` | HRUs | no | kg m-2 | the plant community's above-ground and leaf mass, as SWAT+ last summed them |
 | `land_surface_residue__mass-per-area_density` | HRUs | no | kg m-2 | `residue` in `hru_pw_day.txt` |
+| `land_surface_water__runoff_curve_number` | HRUs | yes (the next day; not a wetland, not under Green-Ampt) | 1 | the day's curve number (`sq_dailycn.f90`), which the day's runoff takes: `cn` in `hru_wb_day.txt`; read after the day, the one used, NaN on a wetland |
+| `land_surface_water__runoff_curve_number_max_retention_depth` | HRUs | no | m | `smx`: the retention at the curve number for dry conditions (CN1), the most `sq_dailycn`'s retention can be |
+| `land_surface_water__effective_precipitation_rate` | HRUs | no | m s-1 | `precip_eff`: the day's water the curve number splits, rain and snowmelt less the canopy's catch, with run-on from upslope; NaN on a wetland |
 | `soil_layer_water__groundwater_inflow_rate` | HRU soil layers | yes (the next day) | m s-1 | groundwater into the layer, where gwflow puts its own; read after the day, what went in |
 | `soil_water__groundwater_inflow_rate` | HRUs | no | m s-1 | `gwsoilq` in `hru_wb_day.txt`: groundwater into the soil profile, gwflow's or set |
 | `soil_layer__saturated_zone_flag` | HRU soil layers | yes (kept until set again) | 1 | 1 for a layer held below a water table: it doesn't drain, and the groundwater inflow goes only into held layers |
@@ -680,12 +683,18 @@ BMI 2.0 has no state functions. The wrapper adds `save_state`, `load_state`, `ge
   is refused with sub-daily routing.
 - **Only fluxes and listed states can be set:** point source flow and load, water allocation
   demand, a channel's groundwater exchange and the mass it carries, a share of a channel's
-  outflow taken out of the network, and soil layer temperature,
+  outflow taken out of the network, soil layer temperature, the soil cover of soil evaporation
+  and each HRU's daily curve number,
   for the next day, and weather records ahead (Weather). Parameters change once, at
   initialize (Parameters). Not storage, land use or soils; those are scenario inputs. Each
   settable state needs its own
   hook in the patch, at the point where SWAT+ has computed it and before anything uses it
   (docs/design.md, Setting states), so states are added one at a time, each with the same tests.
+- **A set curve number replaces SWAT+'s method for the day.** SWAT+ 62.0.1 has one curve number
+  method, from the profile's water; SWAT2012's from plant ET (`ICN = 1`) is gone (`codes.bsn`'s
+  `cn` isn't used). A caller can run its own rule and set the result, but the rule, its retention
+  carried from day to day and its frozen-soil handling are the caller's, and the study states
+  them and why. Under Green-Ampt a set is refused, and on a wetland one isn't used.
 - **Curated names for a handful of variables.** Every printed daily column of the HRU, landscape
   unit, basin, aquifer and channel records can be read under its SWAT+ name (Every printed
   daily column), but CSDMS-named variables in SI units are added one at a time, each with a
@@ -926,6 +935,28 @@ The set cover replaces SWAT+'s for that day's soil evaporation only; under snow 
 of PET whatever the cover. SWAT+ marks no plant as a tree, so which HRUs are forest is the
 study's to say (docs/design.md, The soil cover).
 
+Each HRU's daily curve number is the third (0.24.0). SWAT+ computes it each day from the
+profile's water (`sq_dailycn.f90`); SWAT2012's other method, from plant ET (`ICN = 1`), keeps a
+retention that grows with PET and shrinks with the rain the soil keeps, so storms on dry summer
+soil run off less and wet-season storms more. SWAT+ dropped it. A study that wants it carries
+the retention itself and sets the curve number each day:
+
+```python
+CN = "land_surface_water__runoff_curve_number"
+SMX = "land_surface_water__runoff_curve_number_max_retention_depth"
+smx = np.empty(n_hru); m.get_value(SMX, smx)
+s = 0.9 * smx                                # the study's retention, m, carried by the study
+while m.get_current_time() < m.get_end_time():
+    r = np.maximum(s, 0.003)                 # at least 3 mm, as sq_dailycn
+    m.set_value(CN, 25.4 / (r + 0.254))      # 25400 / (S + 254) with S in mm
+    m.update()
+    s = study_rule(m, s, smx)                # the day's PET, effective precipitation, runoff, lateral flow, percolation
+```
+
+The set curve number is the day's: printed as `cn`, taken for that day's runoff, and SWAT+
+computes its own again the next day. Setting it overrides SWAT+'s method, frozen soil included,
+so a study states the rule and why (docs/design.md, The curve number).
+
 ## What the patch never does
 
 The patch adds pauses, reads and the inputs listed above, and nothing else. It never changes
@@ -999,9 +1030,9 @@ folders once it passes (set `SWATPLUS_BMI_KEEP_RUNS=1` to keep them).
 | Parameters at initialize | changes through the config against stock SWAT+ given the same `calibration.cal`, byte for byte; objects and conditions by the first day's curve number; every refusal |
 | Arrays cross exactly | any 8-byte bit pattern (zeros of both signs, subnormals, the largest reals, infinities, NaN payloads, 300,000 random patterns) sent to SWAT+ and back unchanged; 4-byte values set read back to the bit; a refused command leaves both ends in step, on a branch too |
 | Set values take effect exactly | a set withdrawal leaves the channel short by exactly that water; balances close |
-| Setting SWAT+'s own value back | point source flow and loads, demand and soil layer temperature set every day to SWAT+'s own: stock output, byte for byte |
+| Setting SWAT+'s own value back | point source flow and loads, demand, soil layer temperature, soil cover and curve number set every day to SWAT+'s own: stock output, byte for byte |
 | Chemistry | reads against SWAT+'s salt and nutrient outputs; a gain's mass arrives exactly; a loss takes the outflow's concentration; the channel's salt balance closes |
-| A set state | a soil temperature set for a day holds that day, then carries on as SWAT+'s own; bulk and single sets give the same run |
+| A set state | a soil temperature set for a day holds that day, then carries on as SWAT+'s own; bulk and single sets give the same run; a soil cover or curve number set for a day is that day's, then SWAT+'s own again, and the balance closes |
 | Sets stay in bounds | every kind of set, run on a build with array bounds checked |
 | Refusals | every set or snapshot the wrapper can't carry out faithfully raises an error |
 | The build | every SWAT+ file the patch doesn't touch compiles to the same object as in the stock build |

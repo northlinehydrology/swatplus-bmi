@@ -32,6 +32,10 @@ SWAT+ 62.0.1 (tag)  + patches/62.0.1/exchange/   the wrapper's own changes to SW
                                                  and CMakeLists.txt, 47 lines added
                         0005-channel-seepage-    a hook: the sediment SWAT+'s seepage
                              sediment            takes (item 32)
+                        0007-channel-diversion-  a read: what water allocation took
+                             read                from a channel
+                        0008-settable-curve-     a hook: each HRU's daily curve
+                             number              number can be set (The curve number)
                     + patches/62.0.1/fixes/      fixes to SWAT+ itself (SWATPLUS_FIXES.md):
                         0002-wallo-withdraw-duty places of use (item 21)
                         0003-irrigate-channel-   irrigation from a channel (item 22)
@@ -66,7 +70,8 @@ into the soil), one in `swr_percmain.f90` (layers held below a water table), one
 (the groundwater's nitrate and phosphorus), two in `res_control.f90` (the reservoir hooks), one in
 `actions.f90` and two in `wet_irrp.f90` (irrigation withdrawals), one in `et_act.f90` (the soil
 cover of soil evaporation), one in
-`main.f90.in` and one in `command.f90`: twenty-two in thirteen files. Each returns at once when exchange mode is off.
+`main.f90.in` and one in `command.f90`: twenty-two in thirteen files. Patches 0005, 0007 and 0008
+add one in `ch_rtmusk.f90`, two in `sd_channel_control3.f90` and one in `surface.f90`. Each returns at once when exchange mode is off.
 
 | Call | Where | What it does in exchange mode |
 |---|---|---|
@@ -83,6 +88,7 @@ cover of soil evaporation), one in
 | `exch_res` | `res_control.f90`, after the day's outflow, evaporation and seepage are taken, before the area is updated | takes a set groundwater loss, no more than the reservoir holds, as seepage, and keeps the day's water |
 | `exch_hru_soil` | `hru_control.f90`, right after `stmp_solt` | replaces the day's soil layer temperatures that were set |
 | `exch_hru_cover` | `et_act.f90`, right after the soil cover is computed (`cover = pl_mass(j)%ab_gr_com%m + pl_mass(j)%rsd_tot%m`), before `eaj` uses it | replaces the day's cover with the one set, and keeps the cover used for the read |
+| `exch_hru_cn` | `surface.f90`, right after `sq_dailycn`, before `sq_volq` (patch 0008) | replaces the day's curve number (`cnday(j)`) with the one set, and keeps the one used for the read (The curve number) |
 | `exch_hru_irr` | `hru_control.f90`, right after `mgt_operatn`, before `surface` | adds the irrigation set for the day to SWAT+'s own: water into the soil to `irrig(j)%applied` (and `hru(j)%irr_yr`), runoff to `irrig(j)%runoff`, nitrate and soluble P to the top soil layer |
 | `exch_hru_gwsoil` | `hru_control.f90`, right after `exch_hru_irr`, before `surface` (until 0.16: in `swr_percmain.f90`, after `gwflow_soil`) | adds the groundwater set for the day to the HRU's soil layers, counted in `gwsoilq` as gwflow's is, and sums the profile's water again (`soil(j)%sw`) for the day's curve number; with held layers, fills them first (The water table) |
 | `exch_hru_held` | `swr_percmain.f90`'s layer loop, right after `swr_percmicro` | a held layer gives back its percolation (and lateral flow, unless `held_lateral = "swat"`); the layer above the water table percolates as the bottom of the profile does (`perco_lim`); water percolating into a full held zone leaves as `sepbtm` (The water table) |
@@ -250,7 +256,7 @@ names follow the channel ones. CSDMS lists no aquifer or withdrawal names.
 | `soil_water__percolation_rate` | hru | out | m s-1 | `hwb_d(j)%perc` (`sepbtm`, mm/day) | water leaving the bottom of the soil profile on the day, `perc` in `hru_wb_day.txt`; what a groundwater model takes as recharge HRU by HRU |
 | `land_surface__evapotranspiration_rate` | hru | out | m s-1 | `hwb_d(j)%et` (mm/day) | actual ET, `et`, with ponded water's evaporation |
 | `land_surface__potential_evapotranspiration_rate` | hru | out | m s-1 | `hwb_d(j)%pet` (mm/day) | `pet` |
-| `land_surface_water__runoff_rate` | hru | out | m s-1 | `hwb_d(j)%surq_gen` (`qday`, mm/day) | the day's surface runoff generated on the HRU, `surq_gen` in `hru_wb_day.txt`, saturation excess and irrigation runoff included; what `hru_control` sends on, before routing units and channels |
+| `land_surface_water__runoff_rate` | hru | out | m s-1 | `hwb_d(j)%surq_gen` (`qday`, mm/day) | the day's surface runoff leaving the HRU, `surq_gen` in `hru_wb_day.txt`: after SWAT+'s surface runoff lag (`sq_surfst`: the runoff stored from earlier days plus the day's, times `brt`); what `hru_control` sends on, before routing units and channels. The runoff generated on the day, saturation excess and irrigation runoff included, is `surfq`, printed as `surq_cont` (`hru_wb:surq_cont`) |
 | `soil_water__lateral_flow_rate` | hru | out | m s-1 | `hwb_d(j)%latq` (`latq(j)`, mm/day) | the day's lateral flow out of the soil profile, `latq` |
 | `snowpack__melt_rate` | hru | out | m s-1 | `hwb_d(j)%snomlt` (mm/day) | the day's snowmelt, water equivalent, `snomlt`; part of the water the soil takes in, not a flow of its own out of the HRU |
 | `soil_water__depth` | hru | out | m | `soil(j)%sw` (mm) | the profile's water above the wilting point at the end of the day, `sw_final` |
@@ -266,6 +272,9 @@ names follow the channel ones. CSDMS lists no aquifer or withdrawal names.
 | `land_vegetation__above-ground_mass-per-area_density` | hru | out | kg m-2 | `pl_mass(j)%ab_gr_com%m` (kg/ha) | the plant community's above-ground mass as SWAT+ last summed it (`pl_community`, before the day's growth, less what senescence dropped since): with the residue, the next day's soil cover |
 | `land_vegetation_leaf__mass-per-area_density` | hru | out | kg m-2 | `pl_mass(j)%leaf_com%m` (kg/ha) | the community's leaf mass, summed the same way |
 | `land_surface_residue__mass-per-area_density` | hru | out | kg m-2 | `pl_mass(j)%rsd_tot%m` (kg/ha) | the surface residue, `residue` in `hru_pw_day.txt` (but on December 31: the read is after the end-of-year processing) |
+| `land_surface_water__runoff_curve_number` | hru | in and out | 1 | replaces `cnday(j)` after `sq_dailycn` (`exch_hru_cn`) | a state for the next day (The curve number); reading gives the curve number the day's runoff took, set or SWAT+'s own, `cn` in `hru_wb_day.txt`; NaN on a wetland. Last in the catalog but one (0.24.0) |
+| `land_surface_water__runoff_curve_number_max_retention_depth` | hru | out | m | `smx(j)` (mm) | the retention at the curve number for dry conditions, 254 (100 / CN1 - 1) mm, as `curno` last set it; `sq_dailycn`'s retention is never more |
+| `land_surface_water__effective_precipitation_rate` | hru | out | m s-1 | `precip_eff` (mm/day), kept at `exch_hru_cn` | the day's water the curve number splits (The curve number): rain and snowmelt less the canopy's catch, with run-on from upslope; NaN on a wetland. Last in the catalog |
 | `soil_layer_water__groundwater_inflow_rate` | hly | in and out | m s-1 | added to `soil(j)%phys(k)%st` (mm) and `gwsoilq(j)` | a flux for the next day, in before the day's surface runoff (Groundwater into the soil); with held layers, the HRU's set inflow fills them and only them (The water table); reading gives what went in on the day just done |
 | `soil_layer__saturated_zone_flag` | hly | in and out | 1 | `hly_held` (the wrapper's) | 1 for a layer held below a water table, 0 if not: a state, kept until set again; a held layer can't be above one that isn't (The water table) |
 | `soil_water__groundwater_inflow_not_taken_rate` | hru | out | m s-1 | `nt_day` (the wrapper's, mm/day) | the groundwater set for the day that the held layers couldn't take (The water table); what was set is what went in plus this, to SWAT+'s 4-byte rounding |
@@ -832,6 +841,10 @@ It is not a state SWAT+ carries from day to day but a value it computes
 and uses within the day, so the hook replaces it for that day's soil
 evaporation only, and what it changes carries on through the soil water.
 
+Each HRU's daily curve number is the third (The curve number, below).
+Like the cover, SWAT+ computes it again each day rather than carrying it,
+so a set changes that day's runoff and carries on through the soil water.
+
 The saturated zone flags (The water table) are the wrapper's own state,
 not SWAT+'s: nothing in SWAT+ computes them, so a set is kept until set
 again, not for one day.
@@ -903,6 +916,82 @@ water balance closes day by day as stock's does and over the run within
 runs in bounds on the checked build; and a set saved or branched before its
 day goes in after. Saved states carry what is set and the day's cover
 (`SWXSTATE-9`); a state saved by 0.15, 0.14 or 0.13 loads with none set.
+
+### The curve number
+
+`surface.f90` calls `sq_dailycn` each day for every HRU that isn't a
+wetland (`hru(j)%dbs%surf_stor = 0`). It sets `cnday(j)` from the
+profile's water: a retention `r2 = smx * (1 - sw / (sw + exp(wrt1 - wrt2 *
+sw)))`, at most `smx`, the retention at the curve number for dry
+conditions (CN1, `smx = 254 (100 / cn1 - 1)` mm, set by `curno` at the
+start and whenever a decision table or operation changes `cn2`); on frozen
+soil (layer 2 at or below 0 °C) `r2 = smx (1 - exp(-cn_froz r2))`; at
+least 3 mm; and `cnday = 25400 / (r2 + 254)`. `sq_volq` then takes it for
+the day's runoff, if the day's effective rain is over 0.1 mm (`sq_daycn`:
+`surfq = (P - 0.2 r2)^2 / (P + 0.8 r2)`, with urban impervious area at CN
+98 as before), and `hru_control` prints it as `hru_wb`'s `cn`. Nothing
+later in the day computes it again on that path, and nothing carries it
+to the next day (`sim_initday` zeroes it). The hook, `exch_hru_cn`, is the
+line after `sq_dailycn` (patch 0008); a curve number set for the day
+replaces SWAT+'s.
+
+SWAT2012 had a second method, the curve number from plant ET (`ICN = 1`,
+with `CNCOEF`), whose retention is carried from day to day: it grows with
+the day's PET, damped as it nears `smx`, and shrinks with the day's
+precipitation less the water that leaves the profile. SWAT+ dropped it
+(`codes.bsn`'s `cn` is read and not used, in 61.0.2, 62.0.1 and main).
+A rule like it belongs to the caller: the retention is the caller's state,
+and the reads give it the pieces: `smx` and the day's effective
+precipitation here, the day's PET, runoff (`surq_gen`, SWAT2012's `qday`),
+lateral flow and percolation as curated variables, and tile flow as
+`hru_wb:qtile`. SWAT2012 took off the day's precipitation as it stood after
+snow and the canopy, plus run-on: SWAT+'s `precip_eff`, not `hru_wb:precip`.
+
+- `land_surface_water__runoff_curve_number` (dimensionless): set for the
+  next day; read after it, the curve number the day's runoff took, set or
+  SWAT+'s own, which is the `cn` printed. NaN on a day `surface` didn't
+  run: every day on a wetland, and there a set isn't used. On a day with
+  0.1 mm or less of effective rain SWAT+ computes no runoff, so a set
+  changes only the `cn` printed. Refused: a value not above 0 or above
+  100 (`sq_daycn` takes the retention as `25400 / cn - 254`, 0 at 100),
+  and any set on a project run with Green-Ampt (`codes.bsn` `gampt`),
+  whose `sq_greenampt` takes the day's curve number for its first step's
+  conductivity and computes it again in each step.
+- `land_surface_water__runoff_curve_number_max_retention_depth` (m):
+  `smx` as `curno` last set it, read only. A curve number at `smx` is
+  `25400 / (smx + 254)`, the lowest `sq_dailycn` gives.
+- `land_surface_water__effective_precipitation_rate` (m s-1; mm/day is
+  86,400,000 times it): `precip_eff` as the hook finds it, read only. It
+  starts as the day's precipitation (`hru_control`); `sq_snom` takes
+  snowfall out and adds melt, `sq_canopyint` takes the canopy's catch, and
+  `rls_routesurf` adds run-on from upslope units (`ls_overq`); `sq_daycn`
+  splits it with the curve number. Nothing after `surface` changes it.
+  NaN where `surface` didn't run (a wetland).
+
+A set overrides SWAT+'s curve number method for the day, frozen soil
+included; nothing else changes. The water the day's runoff takes, more or
+less, stays out of or goes into the soil as SWAT+'s own runoff does, so
+the balance closes as stock's does.
+
+The tests (`tests/test_curve_number.py`, Osu_1hru as the soil cover tests' forest, two
+years): the read is the `cn` printed and never below the curve number at
+`smx`; nothing set is stock; the curve number read in one run, set back
+for the same day in another, is stock, byte for byte; 95 set on a summer
+storm day leaves the days before as stock's, raises that day's runoff,
+dries the soil and the next day's curve number is SWAT+'s own again, no
+higher than stock's; with 85 every day, SWAT+'s split of the effective
+precipitation read gives the printed `surq_cont` less the day's saturation
+excess, in 4-byte reals, and on
+snow days the read isn't `hru_wb`'s `precip`; 60 set on a dry day changes
+only the `cn` printed;
+on the paddy a set changes nothing; 85 every day keeps the water balance
+closed day by day as stock's does and over the run within 0.5 mm;
+refusals keep nothing and a set lasts one day; a set under Green-Ampt is
+refused; a curve number every day runs in bounds on the checked build;
+and a set saved or branched before its day goes in after. Saved states
+carry what is set and the day's curve number and effective precipitation
+(`SWXSTATE-15`); a state
+saved by 0.23 loads with none set.
 
 ### Setting weather records
 
@@ -1283,7 +1372,8 @@ The claim is three sentences, and each has its own tests:
    from a first run, gives stock output, byte for byte, and so does a zero
    groundwater exchange every day. A set on one day changes only that day
    (`test_setting.py`, `test_groundwater.py`, `test_gw_soil.py`,
-   `test_irrigation_applied.py`, `test_soil_cover.py`, `test_water_table.py`), by
+   `test_irrigation_applied.py`, `test_soil_cover.py`, `test_curve_number.py`,
+   `test_water_table.py`), by
    exactly the water set (balances close). Every kind of set runs on a build with array bounds
    checked (`build.sh --check`). The channel itself is checked apart from SWAT+
    (`test_transport.py`): any 8-byte bit pattern, NaN payloads and
@@ -1807,7 +1897,8 @@ water from nowhere), and they stay always on.
 - Only fluxes and listed states can be set: point source flow and loads
   (daily recalls inside their records), water allocation demand, a
   channel's groundwater exchange and the mass a gain carries, irrigation
-  applied to upland HRUs with its nitrate and P, and soil layer temperature.
+  applied to upland HRUs with its nitrate and P, soil layer temperature,
+  the soil cover of soil evaporation and each HRU's daily curve number.
 - Chemistry is salt ions, nitrate and soluble phosphorus. SWAT+'s other
   constituents, pesticides and pathogens aren't exposed; a loss takes the
   other constituents with its water but leaves pesticides and pathogens,
