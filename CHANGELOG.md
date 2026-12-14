@@ -3,7 +3,7 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
-## Unreleased
+## 0.24.0 (2026-12-13)
 
 - Each HRU's daily curve number can be set for the next day, a state like the soil cover:
   `land_surface_water__runoff_curve_number` (HRUs, dimensionless, in and out;
