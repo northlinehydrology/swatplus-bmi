@@ -19,13 +19,18 @@ SWAT+ releases each version supports are in COMPATIBILITY.md.
   rule and why.
 - A read of each HRU's `smx`, the retention at the curve number for dry conditions (CN1), the upper
   bound of `sq_dailycn`'s retention: `land_surface_water__runoff_curve_number_max_retention_depth`
-  (HRUs, m, read only). The rest a plant-ET rule needs was readable already: PET, runoff, lateral
-  flow and percolation as curated variables, the HRU's precipitation and tile flow as
-  `hru_wb:precip` and `hru_wb:qtile`.
-- Both come last in the catalog; every other variable keeps its place. With nothing set the
+  (HRUs, m, read only).
+- A read of each HRU's effective precipitation for the day, `precip_eff`, the water the curve
+  number splits into runoff and infiltration: rain and snowmelt less the canopy's catch, with
+  run-on from upslope (`land_surface_water__effective_precipitation_rate`, HRUs, m s-1, read only;
+  NaN on a wetland). `hru_wb:precip` is the day's precipitation before snow and the canopy, so on
+  snow and melt days it isn't the water the curve number sees. The rest a plant-ET rule needs was
+  readable already: PET, runoff (`surq_gen`, after the surface lag), lateral flow and percolation
+  as curated variables, tile flow as `hru_wb:qtile`.
+- All three come last in the catalog; every other variable keeps its place. With nothing set the
   exchange build is still stock, byte for byte (`tests/test_curve_number.py`).
 - Saved states are `SWXSTATE-15`, carrying the curve numbers set for the next day and the saved
-  day's; 0.23's `SWXSTATE-14` loads with none set.
+  day's curve number and effective precipitation; 0.23's `SWXSTATE-14` loads with none set.
 - The build hash changes, so an executable built by 0.23 is refused: rebuild.
 
 ## 0.23.0 (2026-12-09)

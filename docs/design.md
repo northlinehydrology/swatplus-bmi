@@ -273,7 +273,8 @@ names follow the channel ones. CSDMS lists no aquifer or withdrawal names.
 | `land_vegetation_leaf__mass-per-area_density` | hru | out | kg m-2 | `pl_mass(j)%leaf_com%m` (kg/ha) | the community's leaf mass, summed the same way |
 | `land_surface_residue__mass-per-area_density` | hru | out | kg m-2 | `pl_mass(j)%rsd_tot%m` (kg/ha) | the surface residue, `residue` in `hru_pw_day.txt` (but on December 31: the read is after the end-of-year processing) |
 | `land_surface_water__runoff_curve_number` | hru | in and out | 1 | replaces `cnday(j)` after `sq_dailycn` (`exch_hru_cn`) | a state for the next day (The curve number); reading gives the curve number the day's runoff took, set or SWAT+'s own, `cn` in `hru_wb_day.txt`; NaN on a wetland. Last in the catalog but one (0.24.0) |
-| `land_surface_water__runoff_curve_number_max_retention_depth` | hru | out | m | `smx(j)` (mm) | the retention at the curve number for dry conditions, 254 (100 / CN1 - 1) mm, as `curno` last set it; `sq_dailycn`'s retention is never more. Last in the catalog |
+| `land_surface_water__runoff_curve_number_max_retention_depth` | hru | out | m | `smx(j)` (mm) | the retention at the curve number for dry conditions, 254 (100 / CN1 - 1) mm, as `curno` last set it; `sq_dailycn`'s retention is never more |
+| `land_surface_water__effective_precipitation_rate` | hru | out | m s-1 | `precip_eff` (mm/day), kept at `exch_hru_cn` | the day's water the curve number splits (The curve number): rain and snowmelt less the canopy's catch, with run-on from upslope; NaN on a wetland. Last in the catalog |
 | `soil_layer_water__groundwater_inflow_rate` | hly | in and out | m s-1 | added to `soil(j)%phys(k)%st` (mm) and `gwsoilq(j)` | a flux for the next day, in before the day's surface runoff (Groundwater into the soil); with held layers, the HRU's set inflow fills them and only them (The water table); reading gives what went in on the day just done |
 | `soil_layer__saturated_zone_flag` | hly | in and out | 1 | `hly_held` (the wrapper's) | 1 for a layer held below a water table, 0 if not: a state, kept until set again; a held layer can't be above one that isn't (The water table) |
 | `soil_water__groundwater_inflow_not_taken_rate` | hru | out | m s-1 | `nt_day` (the wrapper's, mm/day) | the groundwater set for the day that the held layers couldn't take (The water table); what was set is what went in plus this, to SWAT+'s 4-byte rounding |
@@ -940,9 +941,11 @@ the day's PET, damped as it nears `smx`, and shrinks with the day's
 precipitation less the water that leaves the profile. SWAT+ dropped it
 (`codes.bsn`'s `cn` is read and not used, in 61.0.2, 62.0.1 and main).
 A rule like it belongs to the caller: the retention is the caller's state,
-and the reads give it the pieces, `smx` here and the day's PET, runoff,
-lateral flow and percolation as curated variables, precipitation and tile
-flow as `hru_wb:precip` and `hru_wb:qtile`.
+and the reads give it the pieces: `smx` and the day's effective
+precipitation here, the day's PET, runoff (`surq_gen`, SWAT2012's `qday`),
+lateral flow and percolation as curated variables, and tile flow as
+`hru_wb:qtile`. SWAT2012 took off the day's precipitation as it stood after
+snow and the canopy, plus run-on: SWAT+'s `precip_eff`, not `hru_wb:precip`.
 
 - `land_surface_water__runoff_curve_number` (dimensionless): set for the
   next day; read after it, the curve number the day's runoff took, set or
@@ -957,6 +960,13 @@ flow as `hru_wb:precip` and `hru_wb:qtile`.
 - `land_surface_water__runoff_curve_number_max_retention_depth` (m):
   `smx` as `curno` last set it, read only. A curve number at `smx` is
   `25400 / (smx + 254)`, the lowest `sq_dailycn` gives.
+- `land_surface_water__effective_precipitation_rate` (m s-1; mm/day is
+  86,400,000 times it): `precip_eff` as the hook finds it, read only. It
+  starts as the day's precipitation (`hru_control`); `sq_snom` takes
+  snowfall out and adds melt, `sq_canopyint` takes the canopy's catch, and
+  `rls_routesurf` adds run-on from upslope units (`ls_overq`); `sq_daycn`
+  splits it with the curve number. Nothing after `surface` changes it.
+  NaN where `surface` didn't run (a wetland).
 
 A set overrides SWAT+'s curve number method for the day, frozen soil
 included; nothing else changes. The water the day's runoff takes, more or
@@ -969,13 +979,18 @@ years): the read is the `cn` printed and never below the curve number at
 for the same day in another, is stock, byte for byte; 95 set on a summer
 storm day leaves the days before as stock's, raises that day's runoff,
 dries the soil and the next day's curve number is SWAT+'s own again, no
-higher than stock's; 60 set on a dry day changes only the `cn` printed;
+higher than stock's; with 85 every day, SWAT+'s split of the effective
+precipitation read gives the printed `surq_cont` less the day's saturation
+excess, in 4-byte reals, and on
+snow days the read isn't `hru_wb`'s `precip`; 60 set on a dry day changes
+only the `cn` printed;
 on the paddy a set changes nothing; 85 every day keeps the water balance
 closed day by day as stock's does and over the run within 0.5 mm;
 refusals keep nothing and a set lasts one day; a set under Green-Ampt is
 refused; a curve number every day runs in bounds on the checked build;
 and a set saved or branched before its day goes in after. Saved states
-carry what is set and the day's curve number (`SWXSTATE-15`); a state
+carry what is set and the day's curve number and effective precipitation
+(`SWXSTATE-15`); a state
 saved by 0.23 loads with none set.
 
 ### Setting weather records

@@ -541,6 +541,7 @@ objects in a project are left out. Landscape units and the basin (for the
 | `land_surface_residue__mass-per-area_density` | HRUs | no | kg m-2 | `residue` in `hru_pw_day.txt` |
 | `land_surface_water__runoff_curve_number` | HRUs | yes (the next day; not a wetland, not under Green-Ampt) | 1 | the day's curve number (`sq_dailycn.f90`), which the day's runoff takes: `cn` in `hru_wb_day.txt`; read after the day, the one used, NaN on a wetland |
 | `land_surface_water__runoff_curve_number_max_retention_depth` | HRUs | no | m | `smx`: the retention at the curve number for dry conditions (CN1), the most `sq_dailycn`'s retention can be |
+| `land_surface_water__effective_precipitation_rate` | HRUs | no | m s-1 | `precip_eff`: the day's water the curve number splits, rain and snowmelt less the canopy's catch, with run-on from upslope; NaN on a wetland |
 | `soil_layer_water__groundwater_inflow_rate` | HRU soil layers | yes (the next day) | m s-1 | groundwater into the layer, where gwflow puts its own; read after the day, what went in |
 | `soil_water__groundwater_inflow_rate` | HRUs | no | m s-1 | `gwsoilq` in `hru_wb_day.txt`: groundwater into the soil profile, gwflow's or set |
 | `soil_layer__saturated_zone_flag` | HRU soil layers | yes (kept until set again) | 1 | 1 for a layer held below a water table: it doesn't drain, and the groundwater inflow goes only into held layers |
@@ -949,7 +950,7 @@ while m.get_current_time() < m.get_end_time():
     r = np.maximum(s, 0.003)                 # at least 3 mm, as sq_dailycn
     m.set_value(CN, 25.4 / (r + 0.254))      # 25400 / (S + 254) with S in mm
     m.update()
-    s = study_rule(m, s, smx)                # PET, rain, runoff, lateral flow, percolation of the day
+    s = study_rule(m, s, smx)                # the day's PET, effective precipitation, runoff, lateral flow, percolation
 ```
 
 The set curve number is the day's: printed as `cn`, taken for that day's runoff, and SWAT+
