@@ -210,8 +210,8 @@ def _at_channel_surface(data):
 
 def as_0_23(snap):
     """Rewrite a saved state as swatplus-bmi 0.23 wrote it (SWXSTATE-14): the same layout
-    without the daily curve number (cn_set, cn_on, cn_day: 4 bytes each by HRU), which follows
-    the day's diversion from each channel."""
+    without the daily curve number and effective precipitation (cn_set, cn_on, cn_day, pe_day:
+    4 bytes each by HRU), which follow the day's diversion from each channel."""
     import struct
     p = snap / "state.bin"
     data = bytearray(p.read_bytes())
@@ -220,7 +220,7 @@ def as_0_23(snap):
     off, nc = _at_channel_surface(data)
     off += 8 + 4 * nc                                        # exch_cha_land, chd_day
     assert struct.unpack_from("<i", data, off)[0] == nh      # the curve number's record
-    del data[off:off + 4 + 12 * nh]
+    del data[off:off + 4 + 16 * nh]
     data[:16] = data[-16:] = b"SWXSTATE-14".ljust(16)
     p.write_bytes(bytes(data))
 

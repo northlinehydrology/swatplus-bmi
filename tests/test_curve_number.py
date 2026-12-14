@@ -4,8 +4,9 @@ curve number").
 surface.f90 calls sq_dailycn, which sets the day's curve number cnday(j) from the profile's water
 (smx, wrt, soil(j)%sw) and, on frozen soil, cn_froz; sq_volq takes it for the day's runoff and
 hru_control prints it as hru_wb's cn. A hook right after sq_dailycn (exch_hru_cn, patch 0008)
-replaces it with the value set for the day. With it comes a read of smx, the retention at the
-curve number for dry conditions (CN1), which bounds sq_dailycn's retention from above.
+replaces it with the value set for the day. With it come a read of smx, the retention at the
+curve number for dry conditions (CN1), which bounds sq_dailycn's retention from above, and of
+the day's effective precipitation (precip_eff), the water the curve number splits.
 
 Osu_1hru's one HRU is a rice paddy, a wetland whose surface never runs. The tests make it the
 soil cover tests' evergreen forest, without the paddy: its curve number runs from the one at smx
@@ -25,6 +26,9 @@ from test_soil_cover import forest
 
 CN = "land_surface_water__runoff_curve_number"
 SMX = "land_surface_water__runoff_curve_number_max_retention_depth"
+PE = "land_surface_water__effective_precipitation_rate"
+SATEX = "land_surface_water__saturation_excess_runoff_rate"
+MMDAY = 86400000.0                                  # mm/day per m s-1
 RUNOFF = "land_surface_water__runoff_rate"
 YEARS = (2010, 2011)
 
@@ -82,11 +86,13 @@ def test_the_variables():
     need(EXCHANGE)
     m = started("cn-grid")
     assert CN in m.get_input_var_names() and CN in m.get_output_var_names()
-    assert SMX in m.get_output_var_names() and SMX not in m.get_input_var_names()
-    for name in (CN, SMX):
+    for name in (SMX, PE):
+        assert name in m.get_output_var_names() and name not in m.get_input_var_names()
+    for name in (CN, SMX, PE):
         assert m.get_var_grid(name) == m.get_var_grid(RUNOFF)
     assert m.get_var_units(CN) == "1" and m.get_var_units(SMX) == "m"
-    assert np.isnan(value(m, CN))                       # no day done, no curve number computed
+    assert m.get_var_units(PE) == "m s-1"
+    assert np.isnan(value(m, CN)) and np.isnan(value(m, PE))   # no day done, none computed
     assert 0.01 < value(m, SMX) < 1.0                   # m: CN1 between about 20 and 96
     m.update()
     assert 60 < value(m, CN) < 99
@@ -197,6 +203,9 @@ def test_on_a_wetland_a_set_changes_nothing():
     run, back = set_run("cn-paddy", lambda d: 90.0 if d % 7 == 0 else None, edit=paddy)
     assert all(np.isnan(v) for v in back.values())
     assert differences(stock, run) == []
+    m = started("cn-paddy-pe", 200, edit=paddy)
+    assert np.isnan(value(m, PE))                       # no effective precipitation computed
+    m.finalize()
 
 
 def test_the_water_balance_closes_with_a_curve_number_every_day():
@@ -214,6 +223,41 @@ def test_the_water_balance_closes_with_a_curve_number_every_day():
     out = lambda x: sum(x[c].sum() for c in ("et", "surq_gen", "latq", "perc", "qtile"))
     store = lambda x: x["sw_final"][-1] + x["sno_final"][-1]
     assert out(w) - out(st) + store(w) - store(st) == pytest.approx(0.0, abs=0.5)
+
+
+def test_the_effective_precipitation_is_what_the_curve_number_splits():
+    """With 85 set every day, SWAT+'s own split (sq_daycn, in 4-byte reals) of the effective
+    precipitation read after each day gives the day's printed runoff, surq_cont, less the
+    saturation excess swr_satexcess adds to it later in the day (the forest has no urban area,
+    cracks or irrigation runoff); on a day with 0.1 mm or less there is none. On snow days the read is the melt and rain the soil sees, not the day's
+    precipitation: it differs from hru_wb's precip."""
+    need(EXCHANGE)
+    m = started("cn-pe")
+    pe, sat = {}, {}
+    while m.get_current_time() < m.get_end_time():
+        day = int(m.get_current_time())
+        m.set_value(CN, np.array([85.0]))
+        m.update()
+        pe[day] = value(m, PE) * MMDAY
+        sat[day] = value(m, SATEX) * MMDAY
+    w = wb(finish(m))
+    f = np.float32
+    r2 = f(25400.) / f(85.0) - f(254.)
+    bb = f(.2) * r2
+    checked = 0
+    for d in sorted(pe):
+        p = f(pe[d])
+        if p > f(0.1):
+            pb = p - bb
+            q = pb * pb / (p + f(.8) * r2) if pb > 0 else f(0.)
+            assert w["surq_cont"][d] - sat[d] == pytest.approx(float(q), abs=0.0011, rel=1e-5), d
+            checked += 1
+        else:
+            assert w["surq_cont"][d] == pytest.approx(sat[d], abs=0.0006), d
+    assert checked > 150
+    assert sum(w["surq_cont"] > 1) > 20
+    snowy = [d for d in pe if w["snofall"][d] > 1 or w["snomlt"][d] > 1]
+    assert snowy and any(abs(pe[d] - w["precip"][d]) > 1 for d in snowy)
 
 
 def test_refusals_keep_nothing_and_a_set_lasts_one_day():
