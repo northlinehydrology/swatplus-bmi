@@ -1854,7 +1854,7 @@ turns on (Andrew's rule, Nov 27, 2026). Each one:
 | Fix | TOML key | Bug | Upstream report | Removed when |
 |---|---|---|---|---|
 | `0004-muskingum-daily-opt-in.patch` (0.18.0) | `routing_fix = "muskingum_daily"` | Item 29: Muskingum routing (`rte_cha` 1) on a daily step runs one step with a substep's coefficients, about 0.63 day per reach whatever K; Rappahannock study, `SWATPLUS_ISSUES.md` issue 6 | `docs/upstream-issue-muskingum-daily.md`, drafted, not yet filed | SWAT+ keeps the Muskingum substeps on a daily step and counts lateral and tile flow once in `tsin` |
-| `0006-channel-surface-opt-in.patch` (Unreleased) | `channel_surface = "land"` | Item 33: a channel takes rain and evaporation on its bankfull footprint, which the HRUs already cover; after a dry spell the doubled rain is most of a storm's streamflow; Rappahannock study | `docs/upstream-issue-channel-surface.md`, drafted, not yet filed | SWAT+ counts the footprint once (no rain or evaporation on the channel, or the footprint taken out of the HRUs) |
+| `0006-channel-surface-opt-in.patch` (0.23.0) | `channel_surface = "land"` | Item 33: a channel takes rain and evaporation on its bankfull footprint, which the HRUs already cover; after a dry spell the doubled rain is most of a storm's streamflow; Rappahannock study | `docs/upstream-issue-channel-surface.md`, drafted, not yet filed | SWAT+ counts the footprint once (no rain or evaporation on the channel, or the footprint taken out of the HRUs) |
 
 What the fix does: with it on, and only on a daily step with `rte_cha` 1,
 `ch_rtmusk.f90` keeps the substeps, sets the inflow to 0 on a substep with
