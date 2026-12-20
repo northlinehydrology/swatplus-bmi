@@ -234,6 +234,7 @@ def test_refusals_keep_nothing():
     m.update_until(100)
     with pytest.raises(ExchangeError, match="set channel cha01's groundwater gain for the day first"):
         m.set_value(exch("no3"), np.array([1e-5]))
+    m.set_value(exch("no3"), np.array([0.0]))           # no mass: changes nothing, taken
     m.set_value(GW, np.array([-0.0005]))
     with pytest.raises(ExchangeError, match="gain for the day first"):
         m.set_value(exch("no3"), np.array([1e-5]))          # a loss can't carry a mass

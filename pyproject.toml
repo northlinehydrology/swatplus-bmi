@@ -34,11 +34,15 @@ Changelog = "https://github.com/northlinehydrology/swatplus-bmi/blob/main/CHANGE
 swatplus-bmi = "swatplus_bmi.build:main"
 
 [dependency-groups]
-dev = ["pytest>=7", "cmake>=3.22"]
+dev = ["pytest>=7", "cmake>=3.22", "bmi-tester[units]"]
 examples = [
     "marimo>=0.25.2",
     "matplotlib>=3.11.2",
 ]
+
+# bmi-tester from CSDMS's main: 0.5.10, the latest release (June 2025), predates BMI 2.0's points grid type
+[tool.uv.sources]
+bmi-tester = { git = "https://github.com/csdms/bmi-tester", rev = "e2d626acb1d79b1e9696d5d2ddc77b78fe05ae73" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/swatplus_bmi"]

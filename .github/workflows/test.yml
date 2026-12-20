@@ -2,6 +2,8 @@
 #
 # supported: the supported SWAT+ releases (COMPATIBILITY.md) on Linux and macOS.
 # windows: the supported SWAT+ releases on Windows (MSYS2's gfortran).
+# Both run the suite and CSDMS's BMI conformance tests (bmi-tester, every stage; tools/bmi_conformance.py) on SWAT+'s
+# two example projects.
 #
 # The nightly checks (SWAT+ main, the newest Python dependencies, and these jobs again with the full-length
 # comparisons) are in nightly.yml.
@@ -39,6 +41,10 @@ jobs:
           uv run python tools/build_parity.py "build/$SWATPLUS_TAG" \
             --expect "$(uv run python tools/build_parity.py --expected "$SWATPLUS_TAG")"
       - run: uv run pytest -q
+      - name: CSDMS's BMI conformance tests (bmi-tester), every stage, on both example projects
+        run: |
+          uv run python tools/bmi_conformance.py Osu_1hru
+          uv run python tools/bmi_conformance.py Ames_sub1
       - name: The wheel with SWAT+ inside, installed alone and run
         run: uv run python tools/check_wheel.py "bin/swatplus-$SWATPLUS_TAG-exchange" --out wheels
       - uses: actions/upload-artifact@v4
@@ -103,6 +109,10 @@ jobs:
           uv run python tools/build_parity.py "build/$SWATPLUS_TAG" \
             --expect "$(uv run python tools/build_parity.py --expected "$SWATPLUS_TAG")"
       - run: uv run pytest -q
+      - name: CSDMS's BMI conformance tests (bmi-tester), every stage, on both example projects
+        run: |
+          uv run python tools/bmi_conformance.py Osu_1hru
+          uv run python tools/bmi_conformance.py Ames_sub1
       - name: The wheel with SWAT+ inside, installed alone and run
         run: uv run python tools/check_wheel.py "bin/swatplus-$SWATPLUS_TAG-exchange.exe" --out wheels
       - uses: actions/upload-artifact@v4

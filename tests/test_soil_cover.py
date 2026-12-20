@@ -103,6 +103,7 @@ def test_the_variables():
         assert m.get_var_grid(name) == m.get_var_grid(ET)
         assert m.get_var_units(name) == "kg m-2"
     assert np.isnan(value(m, COVER))                    # no day done, no cover computed
+    m.set_value(COVER, np.array([np.nan]))              # set back as read: changes nothing, taken
     m.update()
     # SWAT+ sums the community's masses (pl_community) after et_act, so on the first day the
     # cover is the residue alone, 1 t/ha; from the second, the forest's 40 t/ha above ground too

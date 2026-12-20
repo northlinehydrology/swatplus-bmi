@@ -256,6 +256,7 @@ def test_a_mass_needs_the_water():
     n = m.get_grid_size(m.get_var_grid(GW))
     with pytest.raises(ExchangeError, match="set soil_layer_water__groundwater_inflow_rate first"):
         m.set_value(NO3, np.full(n, 1e-6))
+    m.set_value(SOLP, np.zeros(n))                      # no mass: changes nothing, taken
     m.set_value_at_indices(GW, np.array([0]), np.array([1e-8]))
     with pytest.raises(ExchangeError, match="value 2: no groundwater is set into that layer"):
         m.set_value_at_indices(SOLP, np.array([0, 1]), np.array([1e-7, 1e-7]))
