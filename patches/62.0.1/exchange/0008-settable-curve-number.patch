@@ -1,0 +1,29 @@
+swatplus-bmi exchange mode: each HRU's daily curve number can be set for the next day. surface.f90
+calls sq_dailycn, which sets cnday(j) from the profile's water (smx, wrt, soil(j)%sw) and, on
+frozen soil, cn_froz; sq_volq then takes it for the day's runoff (sq_daycn), and hru_control
+prints it (hwb_d(j)%cn). exch_hru_cn, the line after sq_dailycn, replaces cnday(j) with the value
+set for the day and keeps the day's value, set or SWAT+'s own, for the read; with nothing set,
+or with the exchange mode off, it changes nothing. Nothing later in the day computes cnday again
+on the curve number path; Green-Ampt (sq_greenampt) does, step by step, so a set is refused
+there. The hook also keeps the day's effective precipitation (precip_eff), which sq_daycn splits
+with the curve number, for a read. bmi_exchange_module.f90; tests/test_curve_number.py.
+
+diff --git a/src/surface.f90 b/src/surface.f90
+--- a/src/surface.f90
++++ b/src/surface.f90
+@@ -27,6 +27,7 @@
+       use soil_module
+       use urban_data_module
+       use output_landscape_module
++      use bmi_exchange_module, only : exch_hru_cn   !! swatplus-bmi: a set daily curve number
+       
+       implicit none
+       
+@@ -44,6 +45,7 @@
+ 
+       !!calculate subdaily curve number value
+       call sq_dailycn
++      call exch_hru_cn (j)   !! exchange mode: a set curve number replaces the day's here
+ 
+       !! compute runoff - surfq in mm H2O
+       if (precip_eff > 0.1) then

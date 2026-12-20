@@ -65,6 +65,14 @@
 !!    cover from day to day, so the set value carries on only through what
 !!    the day's evaporation did.
 !!
+!!    Each HRU's daily curve number can be set for its next day the same way
+!!    (exch_hru_cn, in surface right after sq_dailycn computes it, before
+!!    sq_volq takes it for the day's runoff). SWAT+ computes it again each day
+!!    from the profile's water, so the set value carries on only through what
+!!    the day's runoff did. Under Green-Ampt, which computes it again step by
+!!    step, a set is refused. The day's effective precipitation, what the
+!!    curve number splits, is kept there for a read.
+!!
 !!    Groundwater set into an HRU's soil layers goes in after the day's ET and
 !!    management, before surface runoff (exch_hru_gwsoil, in hru_control), so
 !!    the day's curve number sees it. Layers below a water table can be held
@@ -87,7 +95,7 @@
                 exch_channel, exch_channel_in, exch_channel_cs, exch_hru_soil, exch_hru_gwsoil,   &
                 exch_hru_gwsoil_mass, exch_res_in, exch_res, exch_irr_take, exch_hru_irr,   &
                 exch_hru_cover, exch_hru_held, exch_hru_satex, exch_msk_daily, exch_channel_seep,   &
-                exch_cha_land, exch_channel_div_before, exch_channel_div_after
+                exch_cha_land, exch_channel_div_before, exch_channel_div_after, exch_hru_cn
 
       logical :: exch_on = .false.        !! exchange mode is on
       integer :: cmd_unit = input_unit    !! commands in
@@ -101,8 +109,9 @@
       logical :: ended = .false.          !! the simulation has ended (exch_end)
       integer, parameter :: unit_max = 1000000   !! highest unit number branch looks at
       character(len=80) :: paused_line = ""      !! the last @paused reply
-      character(len=16), parameter :: state_magic = "SWXSTATE-14"
-      !! states saved by 0.22 (SWXSTATE-13) load too, without the channel surface option
+      character(len=16), parameter :: state_magic = "SWXSTATE-15"
+      !! states saved by 0.23 (SWXSTATE-14) load too, without the daily curve number (cn_*), which
+      !! loads as none set and none computed the day saved; states saved by 0.22 (SWXSTATE-13) load too, without the channel surface option
       !! (exch_cha_land), which loads as "swat", SWAT+'s own; states saved by 0.21 (SWXSTATE-12) load too, without a point source's other fields
       !! (rcf_*), which load as nothing set; states saved by 0.18-0.20 (SWXSTATE-11) load too,
       !! without those or the outflow taken (chf_*), which load as nothing set and nothing taken; and states saved by 0.17 (SWXSTATE-10), 0.16 (SWXSTATE-9), 0.15 (SWXSTATE-8), 0.14 (SWXSTATE-7) and 0.13
@@ -111,6 +120,7 @@
       !! sat_day), 8 without the soil cover (cov_*) as well, 7 without the irrigation applied
       !! from outside (ira_*) as well, and 6 without the irrigation withdrawals (irr_*) as
       !! well, which load as zero, or as nothing set
+      character(len=16), parameter :: state_magic_14 = "SWXSTATE-14"
       character(len=16), parameter :: state_magic_13 = "SWXSTATE-13"
       character(len=16), parameter :: state_magic_12 = "SWXSTATE-12"
       character(len=16), parameter :: state_magic_11 = "SWXSTATE-11"
@@ -262,6 +272,15 @@
       real, dimension(:), allocatable :: cov_set
       logical, dimension(:), allocatable :: cov_on
       real, dimension(:), allocatable :: cov_day
+
+      !! each HRU's daily curve number (exch_hru_cn), by HRU number: set for the next day, and
+      !! what surface's runoff took the day just done (NaN if surface didn't run: a wetland)
+      real, dimension(:), allocatable :: cn_set
+      logical, dimension(:), allocatable :: cn_on
+      real, dimension(:), allocatable :: cn_day
+      !! and the day's effective precipitation sq_volq took (precip_eff: rain and melt less the
+      !! canopy's catch, with run-on from upslope), mm, NaN if surface didn't run
+      real, dimension(:), allocatable :: pe_day
 
       !! the water table: by HRU soil layer, held below it (exch_hru_held), a state kept until
       !! set again; held_lat keeps SWAT+'s own lateral flow from a held layer (started with
@@ -573,6 +592,10 @@
       allocate (cov_set(sp_ob%hru), source = 0.)
       allocate (cov_on(sp_ob%hru), source = .false.)
       allocate (cov_day(sp_ob%hru), source = ieee_value (0., ieee_quiet_nan))
+      allocate (cn_set(sp_ob%hru), source = 0.)
+      allocate (cn_on(sp_ob%hru), source = .false.)
+      allocate (cn_day(sp_ob%hru), source = ieee_value (0., ieee_quiet_nan))
+      allocate (pe_day(sp_ob%hru), source = ieee_value (0., ieee_quiet_nan))
       allocate (chx_flo(sp_ob%chandeg), source = 0.)
       allocate (chx_on(sp_ob%chandeg), source = .false.)
       allocate (chx_gain(sp_ob%chandeg), source = 0.)
@@ -653,7 +676,7 @@
       allocate (rcf_flo(n_rcf, sp_ob%recall), source = 0.)
       allocate (rcf_on(n_rcf, sp_ob%recall), source = .false.)
 
-      nvar = nbase + n_fam * n_sp + n_gen + n_rcf + 1 + n_sbud
+      nvar = nbase + n_fam * n_sp + n_gen + n_rcf + 1 + n_sbud + 3
       allocate (var_name(nvar), var_grid(nvar), var_units(nvar), var_role(nvar))
       allocate (var_fam(nvar), source = 0)
       allocate (var_sp(nvar), source = 0)
@@ -706,6 +729,23 @@
         if (k == n_sbud) var_units(iv) = "kg"
         var_role(iv) = "out"
       end do
+      !! each HRU's daily curve number (exch_hru_cn) and its retention parameter at the
+      !! curve number for dry conditions (values_of), last for the same reason
+      iv = iv + 1
+      var_name(iv) = "land_surface_water__runoff_curve_number"
+      var_grid(iv) = "hru"
+      var_units(iv) = "1"
+      var_role(iv) = "in"
+      iv = iv + 1
+      var_name(iv) = "land_surface_water__runoff_curve_number_max_retention_depth"
+      var_grid(iv) = "hru"
+      var_units(iv) = "m"
+      var_role(iv) = "out"
+      iv = iv + 1
+      var_name(iv) = "land_surface_water__effective_precipitation_rate"
+      var_grid(iv) = "hru"
+      var_units(iv) = "m s-1"
+      var_role(iv) = "out"
 
       call reply ("@hello swatplus-exchange " // itoa(protocol))
       call reply ("@model " // trim(adjustl(prog)))
@@ -874,6 +914,9 @@
       ira_day = 0.d0
       !! the soil cover at exch_hru_cover: NaN for an HRU whose et_act computes none
       cov_day = ieee_value (0., ieee_quiet_nan)
+      !! the curve number at exch_hru_cn: NaN for an HRU whose surface doesn't run
+      cn_day = ieee_value (0., ieee_quiet_nan)
+      pe_day = ieee_value (0., ieee_quiet_nan)
       !! the saturation excess, added up at exch_hru_satex
       sat_day = 0.
       !! groundwater not taken, at exch_hru_gwsoil
@@ -1538,6 +1581,42 @@
       end subroutine exch_hru_cover
 
 !!    --------------------------------------------------------------------
+      subroutine exch_hru_cn (j)
+
+!!    called in surface right after sq_dailycn computes the HRU's curve
+!!    number for the day (cnday(j), from the profile's water and, on frozen
+!!    soil, cn_froz) and before sq_volq takes it for the day's runoff: a
+!!    curve number set for the day replaces SWAT+'s, and the one used is kept
+!!    for the read. hru_control prints cnday(j) as the day's cn. surface runs
+!!    for every HRU that isn't a wetland (hru(j)%dbs%surf_stor = 0); on a
+!!    wetland this isn't called and a curve number set for the day isn't
+!!    used. On a day with less than 0.1 mm of effective rain SWAT+ computes no
+!!    runoff, so a set changes only the cn printed. Green-Ampt
+!!    (bsn_cc%gampt) computes cnday again in each step, so a set is refused
+!!    there (take_value). The day's effective precipitation (precip_eff:
+!!    rain and snowmelt less the canopy's catch, plus run-on from upslope
+!!    units, rls_routesurf) is kept for its read too: what sq_daycn splits
+!!    into runoff and infiltration with the curve number. Nothing after
+!!    surface changes it.
+
+      use hru_module, only : cnday, precip_eff
+
+      integer, intent(in) :: j                            !HRU number
+
+      if (.not. exch_on) return
+      if (.not. allocated(cn_on)) return
+      if (j < 1 .or. j > size(cn_on)) return
+      if (cn_on(j)) then
+        cnday(j) = cn_set(j)
+        cn_on(j) = .false.
+      end if
+      cn_day(j) = cnday(j)
+      pe_day(j) = precip_eff
+
+      return
+      end subroutine exch_hru_cn
+
+!!    --------------------------------------------------------------------
       real function rating_depth (ich, flo_rate)
 
 !!    water depth on SWAT+'s rating curve for a channel at a flow rate (m3/s),
@@ -1613,6 +1692,7 @@
       hly_gwm_on = .false.
       ira_on = .false.
       cov_on = .false.
+      cn_on = .false.
 
       return
       end subroutine exch_record
@@ -2079,6 +2159,7 @@
       write (u) size(chs_seep), chs_seep, chs_take, chs_bud
       write (u) exch_cha_land
       write (u) size(chd_day), chd_day
+      write (u) size(cn_set), cn_set, cn_on, cn_day, pe_day
       call save_units (u, run_dir)
       call swx_state_save (u)
       write (u) state_magic
@@ -2202,7 +2283,7 @@
       end if
       read (u, iostat=ios) magic, digest, load_day
       close (u)
-      if (ios /= 0 .or. (magic /= state_magic .and. magic /= state_magic_13 .and. magic /= state_magic_12 .and.     &
+      if (ios /= 0 .or. (magic /= state_magic .and. magic /= state_magic_14 .and. magic /= state_magic_13 .and. magic /= state_magic_12 .and.     &
           magic /= state_magic_11 .and.                                                                            &
           magic /= state_magic_10 .and. magic /= state_magic_9 .and.                                                &
           magic /= state_magic_8 .and. magic /= state_magic_7 .and. magic /= state_magic_6)) then
@@ -2440,8 +2521,8 @@
         end if
         read (u) hly_held, s_held, sat_day, nt_day
       end if
-      if (magic == state_magic .or. magic == state_magic_13 .or. magic == state_magic_12 .or.       &
-          magic == state_magic_11) then
+      if (magic == state_magic .or. magic == state_magic_14 .or. magic == state_magic_13 .or.       &
+          magic == state_magic_12 .or. magic == state_magic_11) then
         read (u) s_msk
       else
         !! saved by 0.17 or before: routed as stock (the substeps a daily Muskingum run
@@ -2478,7 +2559,8 @@
         error stop 7
       end if
       read (u) chm_flo, chm_on, chm_day, chm_wait, rcm_flo, rcm_on
-      if (magic == state_magic .or. magic == state_magic_13 .or. magic == state_magic_12) then
+      if (magic == state_magic .or. magic == state_magic_14 .or. magic == state_magic_13 .or.       &
+          magic == state_magic_12) then
         read (u) n
         if (n /= size(chf_frc)) then
           call reply ("@error the saved state has a different number of channels")
@@ -2489,7 +2571,7 @@
         !! saved by 0.20 or before, when no share of the outflow could be taken: none is set or taken
         chf_frc = 0.; chf_on = .false.; chf_day = 0.; chm_take = 0.
       end if
-      if (magic == state_magic .or. magic == state_magic_13) then
+      if (magic == state_magic .or. magic == state_magic_14 .or. magic == state_magic_13) then
         read (u) n, k
         if (n /= n_rcf .or. k /= size(rcf_flo,2)) then
           call reply ("@error the saved state has a different number of point sources")
@@ -2509,7 +2591,7 @@
         !! and before a channel's sediment budget was kept: nothing taken the day saved
         chs_seep = 0.; chs_take = 0.; chs_bud = 0.
       end if
-      if (magic == state_magic) then
+      if (magic == state_magic .or. magic == state_magic_14) then
         read (u) s_land
       else
         !! saved by 0.22 or before: the channels took rain and evaporation as SWAT+ does
@@ -2530,7 +2612,7 @@
                     ": its folder's settings.toml has to say what it was run with (SWATPLUS_FIXES.md)")
         error stop 7
       end if
-      if (magic == state_magic) then
+      if (magic == state_magic .or. magic == state_magic_14) then
         read (u) n
         if (n /= size(chd_day)) then
           call reply ("@error the saved state has a different number of channels")
@@ -2540,6 +2622,19 @@
       else
         !! saved by 0.22 or before, before the water allocation's diversion was read: none taken the day saved
         chd_day = 0.
+      end if
+      if (magic == state_magic) then
+        read (u) n
+        if (n /= size(cn_set)) then
+          call reply ("@error the saved state has a different number of HRUs")
+          error stop 7
+        end if
+        read (u) cn_set, cn_on, cn_day, pe_day
+      else
+        !! saved by 0.23 or before, before the curve number could be set: none is set, and the
+        !! saved day's curve number reads as none computed
+        cn_set = 0.; cn_on = .false.; cn_day = ieee_value (0., ieee_quiet_nan)
+        pe_day = ieee_value (0., ieee_quiet_nan)
       end if
       call read_units (u)
 
@@ -2605,6 +2700,7 @@
       use output_landscape_module, only : hwb_d, hnb_d
       use water_body_module, only : res_wat_d
       use organic_mineral_mass_module, only : pl_mass
+      use hru_module, only : smx
 
       character(len=*), intent(in) :: name
       real(8), dimension(:), allocatable, intent(out) :: val
@@ -2834,6 +2930,30 @@
           end select
           val(i) = val(i) * 1000.d0                          !t -> kg
           if (name /= "channel_water_sed__mass") val(i) = val(i) / 86400.d0   !kg/day -> kg/s
+        end do
+
+      case ("land_surface_water__runoff_curve_number")
+        !! the curve number the HRU's runoff took the day just done, set or SWAT+'s own
+        !! (exch_hru_cn); NaN on a day surface didn't run (a wetland)
+        allocate (val(sp_ob%hru), source = 0.d0)
+        do i = 1, sp_ob%hru
+          val(i) = cn_day(ob(sp_ob1%hru + i - 1)%num)
+        end do
+
+      case ("land_surface_water__runoff_curve_number_max_retention_depth")
+        !! smx, the retention parameter at the curve number for dry conditions (CN1):
+        !! 254 (100 / cn1 - 1) mm, as curno last set it; sq_dailycn's retention is at most this
+        allocate (val(sp_ob%hru), source = 0.d0)
+        do i = 1, sp_ob%hru
+          val(i) = smx(ob(sp_ob1%hru + i - 1)%num) / 1000.d0       !mm -> m
+        end do
+
+      case ("land_surface_water__effective_precipitation_rate")
+        !! the day's effective precipitation sq_volq took (precip_eff), at exch_hru_cn; NaN on a
+        !! day surface didn't run (a wetland)
+        allocate (val(sp_ob%hru), source = 0.d0)
+        do i = 1, sp_ob%hru
+          val(i) = pe_day(ob(sp_ob1%hru + i - 1)%num) / 86400000.d0     !mm/day -> m/s
         end do
 
       case ("land_surface__area")
@@ -3520,6 +3640,25 @@
         if (keep) then
           cov_set(ob(sp_ob1%hru + i - 1)%num) = real(v * 10000.d0)      !kg/m2 -> kg/ha
           cov_on(ob(sp_ob1%hru + i - 1)%num) = .true.
+        end if
+
+      case ("land_surface_water__runoff_curve_number")
+        if (i < 1 .or. i > sp_ob%hru) then
+          msg = "index out of range"
+          return
+        end if
+        if (v <= 0.d0 .or. v > 100.d0 .or. real(v) <= 0.) then
+          msg = "a curve number is more than 0 and at most 100"
+          return
+        end if
+        if (bsn_cc%gampt /= 0) then
+          msg = "the project runs Green-Ampt infiltration (codes.bsn gampt), which computes " //    &
+                "the curve number again in each step"
+          return
+        end if
+        if (keep) then
+          cn_set(ob(sp_ob1%hru + i - 1)%num) = real(v)
+          cn_on(ob(sp_ob1%hru + i - 1)%num) = .true.
         end if
 
       case default

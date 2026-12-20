@@ -19,6 +19,36 @@ SWAT+ releases each version supports are in COMPATIBILITY.md.
   example projects, in CI on Linux, macOS and Windows and each night. bmi-tester is pinned to CSDMS's main (e2d626a),
   whose checks know BMI 2.0's `points` grids.
 
+## 0.24.0 (2026-12-13)
+
+- Each HRU's daily curve number can be set for the next day, a state like the soil cover:
+  `land_surface_water__runoff_curve_number` (HRUs, dimensionless, in and out;
+  `patches/62.0.1/exchange/0008-settable-curve-number.patch`). The hook, `exch_hru_cn`, is the line
+  after `sq_dailycn` in `surface.f90`, before `sq_volq` takes the curve number for the day's runoff;
+  the value set replaces SWAT+'s for that day and is printed as `hru_wb`'s `cn`. SWAT+ computes the
+  curve number again each day from the profile's water, so a set carries on only through what the
+  day's runoff did. Read after the day: the curve number the runoff took, set or SWAT+'s own; NaN on a
+  wetland, whose surface doesn't run. Refused: a value not above 0 or above 100, and any set under
+  Green-Ampt (`gampt`), which computes the curve number again in each step. For a caller's own curve
+  number method, such as SWAT2012's plant-ET method (`ICN = 1`, `CNCOEF`), which SWAT+ dropped
+  (`codes.bsn`'s `cn` is read and not used): setting one overrides SWAT+'s, and the study states the
+  rule and why.
+- A read of each HRU's `smx`, the retention at the curve number for dry conditions (CN1), the upper
+  bound of `sq_dailycn`'s retention: `land_surface_water__runoff_curve_number_max_retention_depth`
+  (HRUs, m, read only).
+- A read of each HRU's effective precipitation for the day, `precip_eff`, the water the curve
+  number splits into runoff and infiltration: rain and snowmelt less the canopy's catch, with
+  run-on from upslope (`land_surface_water__effective_precipitation_rate`, HRUs, m s-1, read only;
+  NaN on a wetland). `hru_wb:precip` is the day's precipitation before snow and the canopy, so on
+  snow and melt days it isn't the water the curve number sees. The rest a plant-ET rule needs was
+  readable already: PET, runoff (`surq_gen`, after the surface lag), lateral flow and percolation
+  as curated variables, tile flow as `hru_wb:qtile`.
+- All three come last in the catalog; every other variable keeps its place. With nothing set the
+  exchange build is still stock, byte for byte (`tests/test_curve_number.py`).
+- Saved states are `SWXSTATE-15`, carrying the curve numbers set for the next day and the saved
+  day's curve number and effective precipitation; 0.23's `SWXSTATE-14` loads with none set.
+- The build hash changes, so an executable built by 0.23 is refused: rebuild.
+
 ## 0.23.0 (2026-12-09)
 
 - An opt-in fix for rain and evaporation SWAT+ 62.0.1 counts twice on a channel's footprint:
