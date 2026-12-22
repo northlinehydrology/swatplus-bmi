@@ -4,8 +4,8 @@ Set `channel_water__outflow_taken_fraction` for the next day: after routing and
 water allocation, that share of the day's outflow leaves the channel with the same
 share of its sediment, nutrients and salt, counted as seepage so SWAT+'s printed
 channel balance closes. A set groundwater loss on the same day comes from what is
-left. What was taken is read after the day: `channel_water__outflow_taken_volume_rate`
-and `channel_water_<sp>__outflow_taken_mass_rate`. It's for a caller that puts the
+left. What was taken is read after the day: `channel_water__outflow_taken_volume_flow_rate`
+and `channel_water_<sp>__outflow_taken_mass_flow_rate`. It's for a caller that puts the
 water where SWAT+ doesn't route, such as a groundwater model's recharge under a
 closed depression. Test project: Osu_1hru with everything printed daily (one channel,
 no channel storage carried between days, so later days are unchanged).
@@ -16,19 +16,19 @@ import pytest
 
 from conftest import EXCHANGE, STOCK, differences, fresh, need, project, run_stock
 from swatplus_bmi import ExchangeError, SwatPlusBmi
-from test_chemistry import NUTRIENTS, osu
+from test_chemistry import NUTRIENTS, WORD, exch, osu
 from test_groundwater import short_channel
 from test_reading import daily_table
 
-QOUT = "channel_water__volume_outflow_rate"
-GW = "channel_water__groundwater_volume_exchange_rate"
+QOUT = "channel_exit_water_x-section__volume_flow_rate"
+GW = "channel_water__groundwater_exchange_volume_flow_rate"
 SHARE = "channel_water__outflow_taken_fraction"
-TAKEN = "channel_water__outflow_taken_volume_rate"
+TAKEN = "channel_water__outflow_taken_volume_flow_rate"
 EPS = np.finfo(np.float32).eps
 
 
 def mass_taken(sp):
-    return f"channel_water_{sp}__outflow_taken_mass_rate"
+    return f"channel_water_{WORD[sp]}__outflow_taken_mass_flow_rate"
 
 
 def step(run, share=None, loss=None, read=(QOUT, TAKEN, SHARE, GW)):
@@ -129,7 +129,7 @@ def test_nutrients_go_with_the_share_and_not_with_the_exchange():
     need(EXCHANGE)
     share = 0.5
     read = [QOUT, TAKEN, GW] + [mass_taken(sp) for sp in NUTRIENTS] + [
-        f"channel_water_{sp}__groundwater_mass_exchange_rate" for sp in NUTRIENTS]
+        exch(sp) for sp in NUTRIENTS]
     run = osu("take-chem")
     got = step(run, share, read=read)
     cha = daily_table(run / "channel_sd_day.txt")["cha01"]
@@ -138,7 +138,7 @@ def test_nutrients_go_with_the_share_and_not_with_the_exchange():
         assert (taken >= 0).all() and taken.max() > 0
         ok = taken + cha[f"{sp}_out"] > 1e-6
         np.testing.assert_allclose(taken[ok] / (taken[ok] + cha[f"{sp}_out"][ok]), share, rtol=5e-3, atol=1e-4)
-        assert (got[f"channel_water_{sp}__groundwater_mass_exchange_rate"] == 0).all()
+        assert (got[exch(sp)] == 0).all()
 
 
 def test_the_share_lasts_one_day_and_survives_save_and_load():
@@ -199,7 +199,7 @@ def test_salt_goes_with_the_share_and_the_loss_apart():
     mass; a loss set the same day takes its own share as exchange; both are printed as
     seepage, and the channel's salt balance closes every day."""
     from salts import SALTS
-    from test_chemistry import exch, osu_salts, salt_balance, salt_table
+    from test_chemistry import osu_salts, salt_balance, salt_table
     need(EXCHANGE)
     share, loss = 0.3, 0.0004                               # m3/s, all that's left on some days
     run = osu_salts("take-salt")

@@ -31,11 +31,11 @@ from test_allocation import DMD, add_allocation
 from test_setting import add_point_source
 from salts import with_salts_channel
 
-PS = "point_source_water__volume_flow_rate"
-GW = "channel_water__groundwater_volume_exchange_rate"
+PS = "point-source_water__volume_flow_rate"
+GW = "channel_water__groundwater_exchange_volume_flow_rate"
 TAKE = "channel_water__outflow_taken_fraction"
 TS = "soil_layer__temperature"
-GWS = "soil_layer_water__groundwater_inflow_rate"
+GWS = "soil_layer_water__groundwater_inflow_volume_flux"
 
 
 def out_path(folder):

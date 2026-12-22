@@ -180,7 +180,7 @@ Startup (SWAT+ to caller):
 @obj lsu 1 lsu01 NaN NaN 1.04000006E+01
 @grid bsn 1                      the basin; none without landscape unit elements
 @obj bsn 1 Osu NaN NaN 1.04000006E+01
-@var channel_water__volume_outflow_rate cha out m3 s-1
+@var channel_exit_water_x-section__volume_flow_rate cha out m3 s-1
 ...
 @var hru_wb:perc hru out mm      a printed daily column (generated), in SWAT+'s units
 ...
@@ -221,46 +221,46 @@ of BMI, as 8-byte reals (`float64`) in SI units; flows that SWAT+ keeps in
 m3/day are converted to m3/s in 8-byte arithmetic. So a value read and set
 back is SWAT+'s own 4-byte value to the bit, which 4-byte conversion didn't
 give (it changed about one value in seven by one step). Names follow CSDMS Standard Names (object, then quantity).
-Five are in the CSDMS registry (`channel_water__volume`,
-`snowpack__liquid-equivalent_depth`,
-`atmosphere_water__precipitation_leq-volume_flux`,
-`land_surface_radiation~incoming~shortwave__energy_flux` and
-`atmosphere_bottom_air_water~vapor__relative_saturation`). The others are
-new, built by the same rules: the registry was last updated in 2016 and
-lists no aquifer, reservoir or withdrawal names. docs/standard-names.md
+Twelve are in the CSDMS registry (the channel's flow in and out and its
+volume, the water table's depth and recharge, the precipitation, solar
+radiation, humidity and wind gages, the snowpack, its melt and runoff). The others are new, built by the same rules: the registry was
+last updated in 2016 and lists no aquifer, reservoir, withdrawal or water
+quality names. 0.25.0 renamed 112 variables so that one quantity has one
+name across Northline's BMI wrappers; docs/standard-names.md gives each
+variable's name before. docs/standard-names.md
 gives each name's status and the closest registry name, checked by
 tests/test_standard_names.py against the registry pinned in tests/data.
 
 | Variable | Grid | In/out | Units | SWAT+ source | Notes |
 |---|---|---|---|---|---|
-| `channel_water__volume_outflow_rate` | cha | out | m3 s-1 | `ch_out_d(i)%flo` | the `flo_out` column of `channel_sd_day.txt` |
+| `channel_exit_water_x-section__volume_flow_rate` | cha | out | m3 s-1 | `ch_out_d(i)%flo` | the `flo_out` column of `channel_sd_day.txt` |
 | `channel_water__volume` | cha | out | m3 | `ch_stor(i)%flo` | `flo_stor` |
-| `channel_water__volume_inflow_rate` | cha | out | m3 s-1 | `ch_in_d(i)%flo` | net inflow, `flo_in`; negative when a point source diversion is larger than the other inflow (see Found in SWAT+ 62.0.1, item 2) |
+| `channel_entrance_water_x-section__volume_flow_rate` | cha | out | m3 s-1 | `ch_in_d(i)%flo` | net inflow, `flo_in`; negative when a point source diversion is larger than the other inflow (see Found in SWAT+ 62.0.1, item 2) |
 | `aquifer_water__volume` | aqu | out | m3 | `aqu_d(i)%stor` (mm) x 10 x area (ha) | `stor` in `aquifer_day.txt` |
-| `soil_water_table_surface__depth` | aqu | out | m | `aqu_d(i)%dep_wt` | depth to the water table, `dep_wt` |
-| `aquifer_water__volume_outflow_rate` | aqu | out | m3 s-1 | `ob(iob)%hd(1)%flo` | return flow, `flo` in `aquifer_day.txt` |
-| `soil_water_table__recharge_rate` | aqu | out | m s-1 | `aqu_d(i)%rchrg` (mm/day) | `rchrg` in `aquifer_day.txt`; what MODFLOW 6's recharge package takes |
+| `soil_water_sat-zone_top__depth` | aqu | out | m | `aqu_d(i)%dep_wt` | depth to the water table, `dep_wt` |
+| `aquifer_water~outgoing__volume_flow_rate` | aqu | out | m3 s-1 | `ob(iob)%hd(1)%flo` | return flow, `flo` in `aquifer_day.txt` |
+| `soil_water_sat-zone_top__recharge_volume_flux` | aqu | out | m s-1 | `aqu_d(i)%rchrg` (mm/day) | `rchrg` in `aquifer_day.txt`; what MODFLOW 6's recharge package takes |
 | `channel_water__depth` | cha | out | m | SWAT+'s rating curve (`rcurv_interp_flo`) at the day's mean outflow, `ch_out_d(i)%flo` | the working rating curve `rcurv` is put back after, so reading changes nothing |
-| `channel_water__groundwater_volume_exchange_rate` | cha | in and out | m3 s-1 | gains into `ob(iob)%trans`; losses from `ht2` after routing, counted in `ch_wat_d(i)%seep` | positive into the channel; reading gives what was exchanged on the day just done |
+| `channel_water__groundwater_exchange_volume_flow_rate` | cha | in and out | m3 s-1 | gains into `ob(iob)%trans`; losses from `ht2` after routing, counted in `ch_wat_d(i)%seep` | positive into the channel; reading gives what was exchanged on the day just done |
 | `channel_water__outflow_taken_fraction` | cha | in and out | 1 | that share of `ht2` after routing, before a loss, counted in `ch_wat_d(i)%seep` (`exch_channel`) | 0 to 1, for the next day; reading gives the share taken on the day just done (0 with no outflow) |
-| `channel_water__outflow_taken_volume_rate` | cha | out | m3 s-1 | the share of `ht2%flo` taken (`exch_channel`) | what the share took on the day just done |
+| `channel_water__outflow_taken_volume_flow_rate` | cha | out | m3 s-1 | the share of `ht2%flo` taken (`exch_channel`) | what the share took on the day just done |
 | `channel_water__transmission_loss_volume_flow_rate` | cha | out | m3 s-1 | `ch_fp_wb(i)%tl` / 86400 (`ch_rtmusk`'s `trans_loss`) | the routing's own loss; `ch_wat_d(i)%seep` adds what `exch_channel` takes (a loss, the share), and gwflow zeroes `seep`, so it is not this |
-| `channel_water__floodplain_volume` | cha | out | m3 | `fp_stor(i)%flo` | the floodplain's water at the day's end; with `ch_stor` it is the channel's whole storage |
+| `channel_floodplain_water__volume` | cha | out | m3 | `fp_stor(i)%flo` | the floodplain's water at the day's end; with `ch_stor` it is the channel's whole storage |
 | `channel_water__diversion_volume_flow_rate` | cha | out | m3 s-1 | `ht2%flo` before `wallo_control` less after (`exch_channel_div_before`, `_after`; patch 0007) | water allocation's take from the channel (`wallo_withdraw` case `cha`); kept in `chd_day`, saved with the state |
-| `channel_water_sed__inflow_mass_rate`, `__outflow_mass_rate` | cha | out | kg s-1 | `ch_sed_bud(i)%in_sed` (`ch_in_d`), `ob(iob)%hd(1)%sed` (t) | the day's sediment in, and out after the outflow share and a loss; `in_sed`, `out_sed` in `sd_chanbud_day.txt` (A channel's sediment budget) |
-| `channel_water_sed__floodplain_deposition_mass_rate`, `__bed_deposition_mass_rate` | cha | out | kg s-1 | `ch_sed_bud(i)%fp_dep`, `%ch_dep` (t) | `fp_dep`, `ch_dep`: deposited on the floodplain, and the bed load of the bank's erosion (`wash_bed_fr`) |
-| `channel_water_sed__bank_erosion_mass_rate`, `__bed_erosion_mass_rate` | cha | out | kg s-1 | `ch_sed_bud(i)%bank_ero`, `%bed_ero` (t) | `bank_ero`, `bed_ero`; the bed's erosion never joins the water in 62.0.1 (Found in SWAT+ 62.0.1, item 31) |
-| `channel_water_sed__seepage_mass_rate` | cha | out | kg s-1 | the share of `ch_stor(i)%sed` the day's transmission loss takes in `ch_rtmusk` (`exch_channel_seep`, patch 0005) | SWAT+ takes it and keeps no record (item 32) |
-| `channel_water_sed__outflow_taken_mass_rate`, `__groundwater_mass_exchange_rate` | cha | out | kg s-1 | the outflow share's and a loss's share of `ht2%sed` (`exch_channel`) | what the wrapper took the day just done; the exchange is negative (out of the channel) |
-| `channel_water_sed__mass` | cha | out | kg | `ch_stor(i)%sed + fp_stor(i)%sed` (t) | stored in the channel and its floodplain at the end of the day; `sed_stor` in `channel_sdmorph_day.txt` is the channel's part |
+| `channel_entrance_water_x-section_sediment__mass_flow_rate`, `channel_exit_water_x-section_sediment__mass_flow_rate` | cha | out | kg s-1 | `ch_sed_bud(i)%in_sed` (`ch_in_d`), `ob(iob)%hd(1)%sed` (t) | the day's sediment in, and out after the outflow share and a loss; `in_sed`, `out_sed` in `sd_chanbud_day.txt` (A channel's sediment budget) |
+| `channel_water_sediment__floodplain_deposition_mass_flow_rate`, `__bed_deposition_mass_flow_rate` | cha | out | kg s-1 | `ch_sed_bud(i)%fp_dep`, `%ch_dep` (t) | `fp_dep`, `ch_dep`: deposited on the floodplain, and the bed load of the bank's erosion (`wash_bed_fr`) |
+| `channel_water_sediment__bank_erosion_mass_flow_rate`, `__bed_erosion_mass_flow_rate` | cha | out | kg s-1 | `ch_sed_bud(i)%bank_ero`, `%bed_ero` (t) | `bank_ero`, `bed_ero`; the bed's erosion never joins the water in 62.0.1 (Found in SWAT+ 62.0.1, item 31) |
+| `channel_water_sediment__seepage_mass_flow_rate` | cha | out | kg s-1 | the share of `ch_stor(i)%sed` the day's transmission loss takes in `ch_rtmusk` (`exch_channel_seep`, patch 0005) | SWAT+ takes it and keeps no record (item 32) |
+| `channel_water_sediment__outflow_taken_mass_flow_rate`, `__groundwater_exchange_mass_flow_rate` | cha | out | kg s-1 | the outflow share's and a loss's share of `ht2%sed` (`exch_channel`) | what the wrapper took the day just done; the exchange is negative (out of the channel) |
+| `channel_water_sediment__mass` | cha | out | kg | `ch_stor(i)%sed + fp_stor(i)%sed` (t) | stored in the channel and its floodplain at the end of the day; `sed_stor` in `channel_sdmorph_day.txt` is the channel's part |
 | `soil_layer__temperature` | hly | in and out | degC | `soil(j)%phys(k)%tmp` | a state: setting replaces the day's value right after SWAT+ computes it (Setting states); degrees C, as SWAT+ keeps it, so a value read and set back is exact; layer 2 is `sol_tmp` in `hru_pw_day.txt` |
 | `snowpack__liquid-equivalent_depth` | hru | out | m | `hru(j)%sno_mm` | `sno_final` in `hru_wb_day.txt` |
-| `soil_water__percolation_rate` | hru | out | m s-1 | `hwb_d(j)%perc` (`sepbtm`, mm/day) | water leaving the bottom of the soil profile on the day, `perc` in `hru_wb_day.txt`; what a groundwater model takes as recharge HRU by HRU |
-| `land_surface__evapotranspiration_rate` | hru | out | m s-1 | `hwb_d(j)%et` (mm/day) | actual ET, `et`, with ponded water's evaporation |
-| `land_surface__potential_evapotranspiration_rate` | hru | out | m s-1 | `hwb_d(j)%pet` (mm/day) | `pet` |
-| `land_surface_water__runoff_rate` | hru | out | m s-1 | `hwb_d(j)%surq_gen` (`qday`, mm/day) | the day's surface runoff leaving the HRU, `surq_gen` in `hru_wb_day.txt`: after SWAT+'s surface runoff lag (`sq_surfst`: the runoff stored from earlier days plus the day's, times `brt`); what `hru_control` sends on, before routing units and channels. The runoff generated on the day, saturation excess and irrigation runoff included, is `surfq`, printed as `surq_cont` (`hru_wb:surq_cont`) |
-| `soil_water__lateral_flow_rate` | hru | out | m s-1 | `hwb_d(j)%latq` (`latq(j)`, mm/day) | the day's lateral flow out of the soil profile, `latq` |
-| `snowpack__melt_rate` | hru | out | m s-1 | `hwb_d(j)%snomlt` (mm/day) | the day's snowmelt, water equivalent, `snomlt`; part of the water the soil takes in, not a flow of its own out of the HRU |
+| `soil_water__percolation_volume_flux` | hru | out | m s-1 | `hwb_d(j)%perc` (`sepbtm`, mm/day) | water leaving the bottom of the soil profile on the day, `perc` in `hru_wb_day.txt`; what a groundwater model takes as recharge HRU by HRU |
+| `land_surface_water__evapotranspiration_volume_flux` | hru | out | m s-1 | `hwb_d(j)%et` (mm/day) | actual ET, `et`, with ponded water's evaporation |
+| `land_surface_water__potential_evapotranspiration_volume_flux` | hru | out | m s-1 | `hwb_d(j)%pet` (mm/day) | `pet` |
+| `land_surface_water__runoff_volume_flux` | hru | out | m s-1 | `hwb_d(j)%surq_gen` (`qday`, mm/day) | the day's surface runoff leaving the HRU, `surq_gen` in `hru_wb_day.txt`: after SWAT+'s surface runoff lag (`sq_surfst`: the runoff stored from earlier days plus the day's, times `brt`); what `hru_control` sends on, before routing units and channels. The runoff generated on the day, saturation excess and irrigation runoff included, is `surfq`, printed as `surq_cont` (`hru_wb:surq_cont`) |
+| `soil_water__lateral_flow_volume_flux` | hru | out | m s-1 | `hwb_d(j)%latq` (`latq(j)`, mm/day) | the day's lateral flow out of the soil profile, `latq` |
+| `snowpack__melt_volume_flux` | hru | out | m s-1 | `hwb_d(j)%snomlt` (mm/day) | the day's snowmelt, water equivalent, `snomlt`; part of the water the soil takes in, not a flow of its own out of the HRU |
 | `soil_water__depth` | hru | out | m | `soil(j)%sw` (mm) | the profile's water above the wilting point at the end of the day, `sw_final` |
 | `land_surface__area` | hru | out | m2 | `hru(j)%area_ha` | the HRU's area now; a decision table's `hru_fr_update` (`hru_fr_change`, from new `ls_unit.ele` and `rout_unit.ele` files) sets new areas on a date, before the pause that ends the day before it; the grid's area is the startup one. Last in the catalog (0.22.0) |
 | `land_irrigation_water__volume_flow_rate` | hru | out | m3 s-1 | `irrig(j)%applied + irrig(j)%runoff` (mm) x 10 x area (ha), kept at the end of the day (`exch_record`) | the day's irrigation from any source, as SWAT+'s water balance takes it in (HRU irrigation) |
@@ -269,62 +269,66 @@ tests/test_standard_names.py against the registry pinned in tests/data.
 | `reservoir_water__irrigation_withdrawal_volume_flow_rate` | res | out | m3 s-1 | as above, by source reservoir | what irrigation took from the reservoir (`res(iob)`), which it loses |
 | `land_irrigation_water__infiltration_volume_flow_rate` | hru | in and out | m3 s-1 | added to `irrig(j)%applied` and `hru(j)%irr_yr` (mm = m3 / (10 x area)) | irrigation applied from outside for the next day, the water that enters the soil; printed in `irr`; reading gives what went in on the day just done (Irrigation applied from outside) |
 | `land_irrigation_water__runoff_volume_flow_rate` | hru | in and out | m3 s-1 | added to `irrig(j)%runoff` (mm) | the water that runs off; `surface` adds it to `surfq` (`surq_cont`) |
-| `land_irrigation_water_no3__mass_flow_rate`, `land_irrigation_water_solp__mass_flow_rate` | hru | in and out | kg s-1 | added to `soil1(j)%mn(1)%no3`, `soil1(j)%mp(1)%lab` (kg/ha) | the water's nitrate (N) and soluble P, into the top soil layer; set only with water into the soil |
+| `land_irrigation_water_nitrate-as-nitrogen__mass_flow_rate`, `land_irrigation_water_phosphorus~soluble__mass_flow_rate` | hru | in and out | kg s-1 | added to `soil1(j)%mn(1)%no3`, `soil1(j)%mp(1)%lab` (kg/ha) | the water's nitrate (N) and soluble P, into the top soil layer; set only with water into the soil |
 | `soil_surface_cover__mass-per-area_density` | hru | in and out | kg m-2 | replaces `cover` in `et_act.f90` (kg/ha) | the soil cover of the day's soil evaporation, for the next day (The soil cover); reading gives the cover used the day just done, set or SWAT+'s own, NaN on a day `et_act` computed none |
 | `land_vegetation__above-ground_mass-per-area_density` | hru | out | kg m-2 | `pl_mass(j)%ab_gr_com%m` (kg/ha) | the plant community's above-ground mass as SWAT+ last summed it (`pl_community`, before the day's growth, less what senescence dropped since): with the residue, the next day's soil cover |
 | `land_vegetation_leaf__mass-per-area_density` | hru | out | kg m-2 | `pl_mass(j)%leaf_com%m` (kg/ha) | the community's leaf mass, summed the same way |
 | `land_surface_residue__mass-per-area_density` | hru | out | kg m-2 | `pl_mass(j)%rsd_tot%m` (kg/ha) | the surface residue, `residue` in `hru_pw_day.txt` (but on December 31: the read is after the end-of-year processing) |
 | `land_surface_water__runoff_curve_number` | hru | in and out | 1 | replaces `cnday(j)` after `sq_dailycn` (`exch_hru_cn`) | a state for the next day (The curve number); reading gives the curve number the day's runoff took, set or SWAT+'s own, `cn` in `hru_wb_day.txt`; NaN on a wetland. Last in the catalog but one (0.24.0) |
 | `land_surface_water__runoff_curve_number_max_retention_depth` | hru | out | m | `smx(j)` (mm) | the retention at the curve number for dry conditions, 254 (100 / CN1 - 1) mm, as `curno` last set it; `sq_dailycn`'s retention is never more |
-| `land_surface_water__effective_precipitation_rate` | hru | out | m s-1 | `precip_eff` (mm/day), kept at `exch_hru_cn` | the day's water the curve number splits (The curve number): rain and snowmelt less the canopy's catch, with run-on from upslope; NaN on a wetland. Last in the catalog |
-| `soil_layer_water__groundwater_inflow_rate` | hly | in and out | m s-1 | added to `soil(j)%phys(k)%st` (mm) and `gwsoilq(j)` | a flux for the next day, in before the day's surface runoff (Groundwater into the soil); with held layers, the HRU's set inflow fills them and only them (The water table); reading gives what went in on the day just done |
-| `soil_layer__saturated_zone_flag` | hly | in and out | 1 | `hly_held` (the wrapper's) | 1 for a layer held below a water table, 0 if not: a state, kept until set again; a held layer can't be above one that isn't (The water table) |
-| `soil_water__groundwater_inflow_not_taken_rate` | hru | out | m s-1 | `nt_day` (the wrapper's, mm/day) | the groundwater set for the day that the held layers couldn't take (The water table); what was set is what went in plus this, to SWAT+'s 4-byte rounding |
-| `land_surface_water__saturation_excess_runoff_rate` | hru | out | m s-1 | what `swr_satexcess` sends out of the top of the profile (mm/day) | the day's saturation excess, part of `surq_gen` (or of a ponded HRU's water), whatever `gw_soil_flag` is (`satex` in `hru_wb_day.txt` only counts it with gwflow) |
-| `soil_water__groundwater_inflow_rate` | hru | out | m s-1 | `hwb_d(j)%gwsoil` (`gwsoilq`, mm/day) | `gwsoilq` in `hru_wb_day.txt`: gwflow's and what was set |
+| `land_surface_water__effective_precipitation_volume_flux` | hru | out | m s-1 | `precip_eff` (mm/day), kept at `exch_hru_cn` | the day's water the curve number splits (The curve number): rain and snowmelt less the canopy's catch, with run-on from upslope; NaN on a wetland. Last in the catalog |
+| `soil_layer_water__groundwater_inflow_volume_flux` | hly | in and out | m s-1 | added to `soil(j)%phys(k)%st` (mm) and `gwsoilq(j)` | a flux for the next day, in before the day's surface runoff (Groundwater into the soil); with held layers, the HRU's set inflow fills them and only them (The water table); reading gives what went in on the day just done |
+| `soil_layer__sat-zone_flag` | hly | in and out | 1 | `hly_held` (the wrapper's) | 1 for a layer held below a water table, 0 if not: a state, kept until set again; a held layer can't be above one that isn't (The water table) |
+| `soil_water__rejected_groundwater_inflow_volume_flux` | hru | out | m s-1 | `nt_day` (the wrapper's, mm/day) | the groundwater set for the day that the held layers couldn't take (The water table); what was set is what went in plus this, to SWAT+'s 4-byte rounding |
+| `land_surface_water__saturation-excess_runoff_volume_flux` | hru | out | m s-1 | what `swr_satexcess` sends out of the top of the profile (mm/day) | the day's saturation excess, part of `surq_gen` (or of a ponded HRU's water), whatever `gw_soil_flag` is (`satex` in `hru_wb_day.txt` only counts it with gwflow) |
+| `soil_water__groundwater_inflow_volume_flux` | hru | out | m s-1 | `hwb_d(j)%gwsoil` (`gwsoilq`, mm/day) | `gwsoilq` in `hru_wb_day.txt`: gwflow's and what was set |
 | `soil_layer_bottom__depth`, `soil_layer__thickness` | hly | out | m | `soil(j)%phys(k)%d`, `%thick` (mm) | SWAT+'s layers: a 10 mm top layer, then the file's, or the depths in `soil_lyr_depths.sol` with the file's properties averaged mm by mm (`soils_init`) |
 | `soil_layer_water__depth` | hly | out | m | `soil(j)%phys(k)%st` (mm) | water above the wilting point, as SWAT+ counts it; the layers add up to `soil(j)%sw` |
-| `soil_layer_water__wilting_point_depth`, `__field_capacity_depth`, `__saturation_depth` | hly | out | m | `%wpmm`, `%fc`, `%ul` (mm) | `fc` and `ul` are above the wilting point; `fc` is after the project's awc calibration |
+| `soil_layer_water__wilting-point_depth`, `__field-capacity_depth`, `__saturated_depth` | hly | out | m | `%wpmm`, `%fc`, `%ul` (mm) | `fc` and `ul` are above the wilting point; `fc` is after the project's awc calibration |
 | `soil_layer__saturated_hydraulic_conductivity` | hly | out | m s-1 | `%k` (mm/hr) | |
-| `soil_layer_water_no3__groundwater_inflow_mass_rate`, `soil_layer_water_solp__groundwater_inflow_mass_rate` | hly | in and out | kg s-1 | added to `soil1(j)%mn(k)%no3`, `soil1(j)%mp(k)%lab` (kg/ha) and `gwsoiln`, `gwsoilp` | with the layer's groundwater the next day; reading gives what went in |
-| `soil_water_no3__groundwater_inflow_mass_rate`, `soil_water_solp__groundwater_inflow_mass_rate` | hru | out | kg s-1 | `hnb_d(j)%gwsoiln`, `%gwsoilp` (kg/ha) x area | `gwsoiln`, `gwsoilp` in `hru_nb_day.txt` |
+| `soil_layer_water_nitrate-as-nitrogen__groundwater_inflow_mass_flow_rate`, `soil_layer_water_phosphorus~soluble__groundwater_inflow_mass_flow_rate` | hly | in and out | kg s-1 | added to `soil1(j)%mn(k)%no3`, `soil1(j)%mp(k)%lab` (kg/ha) and `gwsoiln`, `gwsoilp` | with the layer's groundwater the next day; reading gives what went in |
+| `soil_water_nitrate-as-nitrogen__groundwater_inflow_mass_flow_rate`, `soil_water_phosphorus~soluble__groundwater_inflow_mass_flow_rate` | hru | out | kg s-1 | `hnb_d(j)%gwsoiln`, `%gwsoilp` (kg/ha) x area | `gwsoiln`, `gwsoilp` in `hru_nb_day.txt` |
 | `atmosphere_water__precipitation_leq-volume_flux` | pcp | in and out | m s-1 | `pcp(i)%ts(day,col)` (mm/day) | a record, set ahead (Setting weather records); reading gives the day just done's record, NaN where there's none |
-| `atmosphere_bottom_air__max_of_temperature` | tmp | in and out | degC | `tmp(i)%ts` | as above |
-| `atmosphere_bottom_air__min_of_temperature` | tmp | in and out | degC | `tmp(i)%ts2` | as above |
+| `atmosphere_bottom_air__diurnal_max_of_temperature` | tmp | in and out | degC | `tmp(i)%ts` | as above |
+| `atmosphere_bottom_air__diurnal_min_of_temperature` | tmp | in and out | degC | `tmp(i)%ts2` | as above |
 | `land_surface_radiation~incoming~shortwave__energy_flux` | slr | in and out | W m-2 | `slr(i)%ts` (MJ/m2/day) | as above |
 | `atmosphere_bottom_air_water~vapor__relative_saturation` | hmd | in and out | 1 | `hmd(i)%ts` (a fraction) | as above |
-| `atmosphere_bottom_air_flow__speed` | wnd | in and out | m s-1 | `wnd(i)%ts` | as above |
-| `point_source_water__volume_flow_rate` | rec | in and out | m3 s-1 | `recall(i)%hd(day,yr)%flo` | settable on daily recall objects inside their records only; negative is a withdrawal |
-| `place_of_use_water__volume_demand_rate` | pou | in and out | m3 s-1 | `pou(i)%demand` | reading gives the day's demand; setting replaces SWAT+'s for the next day |
-| `place_of_use_water__volume_withdrawal_rate` | pou | out | m3 s-1 | `poud_met(i)%duty_tot%deliv` | what was actually taken |
+| `atmosphere_bottom_air_flow__reference_height_speed` | wnd | in and out | m s-1 | `wnd(i)%ts` | as above |
+| `point-source_water__volume_flow_rate` | rec | in and out | m3 s-1 | `recall(i)%hd(day,yr)%flo` | settable on daily recall objects inside their records only; negative is a withdrawal |
+| `place-of-use_water__demand_volume_flow_rate` | pou | in and out | m3 s-1 | `pou(i)%demand` | reading gives the day's demand; setting replaces SWAT+'s for the next day |
+| `place-of-use_water__withdrawal_volume_flow_rate` | pou | out | m3 s-1 | `poud_met(i)%duty_tot%deliv` | what was actually taken |
 | `reservoir_water__volume` | res | out | m3 | `res(i)%flo` | at the end of the day; `stor` in `reservoir_day.txt` |
 | `reservoir_water_surface__area` | res | out | m2 | `res_wat_d(i)%area_ha` | on SWAT+'s volume-area curve (`br1`, `br2`) at the end of the day |
-| `reservoir_water__volume_inflow_rate` | res | out | m3 s-1 | `ht1%flo` in `res_control` | the day's inflow, with a set gain; `flo_in` |
-| `reservoir_water__volume_outflow_rate` | res | out | m3 s-1 | `ht2%flo` in `res_control` | the day's release; `flo_out` |
+| `reservoir_water~incoming__volume_flow_rate` | res | out | m3 s-1 | `ht1%flo` in `res_control` | the day's inflow, with a set gain; `flo_in` |
+| `reservoir_water~outgoing__volume_flow_rate` | res | out | m3 s-1 | `ht2%flo` in `res_control` | the day's release; `flo_out` |
 | `reservoir_water__precipitation_volume_flow_rate`, `__evaporation_volume_flow_rate` | res | out | m3 s-1 | `res_wat_d(i)%precip`, `%evap` | `precip`, `evap` |
 | `reservoir_water__seepage_volume_flow_rate` | res | out | m3 s-1 | `res_wat_d(i)%seep` before a set loss | SWAT+'s own seepage, from the bottom's conductivity `k` in `hydrology.res` (or gwflow's); `seep` prints it with a set loss |
-| `reservoir_water__groundwater_volume_exchange_rate` | res | in and out | m3 s-1 | gains into `res(i)%flo` and `ht1`; losses from `res(i)%flo` after SWAT+'s seepage, counted in `res_wat_d(i)%seep` | positive into the reservoir; reading gives what was exchanged on the day just done (The groundwater exchange with reservoirs) |
+| `reservoir_water__groundwater_exchange_volume_flow_rate` | res | in and out | m3 s-1 | gains into `res(i)%flo` and `ht1`; losses from `res(i)%flo` after SWAT+'s seepage, counted in `res_wat_d(i)%seep` | positive into the reservoir; reading gives what was exchanged on the day just done (The groundwater exchange with reservoirs) |
 | `channel_water_<sp>__mass_concentration` | cha | out | kg m-3 | `obcs(iob)%hd(1)%salt(k)`, `ob(iob)%hd(1)%no3`, `%solp`, over `ob(iob)%hd(1)%flo` | the day's outflow concentration; 0 with no outflow |
-| `channel_water_<sp>__outflow_taken_mass_rate` | cha | out | kg s-1 | the share of `ht2`'s nitrate and P (`exch_channel`) and of `hcs2`'s salt (`exch_channel_cs`) | the mass the outflow share took on the day just done |
-| `channel_water_<sp>__groundwater_mass_exchange_rate` | cha | in and out | kg s-1 | gains: salt into `hcs1` (`exch_channel_in`), nitrate and P into `ob(iob)%trans`; losses: the loss's share of `ht2` and `hcs2` | positive into the channel; set only with a gain; reading gives what was exchanged on the day just done |
-| `aquifer_water_<sp>__recharge_mass_rate` | aqu | out | kg s-1 | `obcs(iob)%hin(1)%salt(k)`, `ob(iob)%hin%no3`, `%solp` | what reaches the aquifer, as `aqu_1d_control` takes it; nitrate is `no3_rchg` × area in `aquifer_day.txt` |
-| `point_source_water_<sp>__mass_flow_rate` | rec | in and out | kg s-1 | `rec_salt(i)%hd_salt(day,yr)%salt(k)`, `recall(i)%hd(day,yr)%no3`, `%solp` | as for the flow: daily recalls inside their records; salt needs a daily record in `salt_recall.rec`; 0 for a diversion |
-| `point_source_water_<field>__mass_flow_rate` | rec | in and out | kg s-1 | `recall(i)%hd(day,yr)%<field>`: `sed`, `san`, `sil`, `cla`, `sag`, `lag`, `grv` in metric tons; `orgn`, `sedp`, `nh3`, `no2`, `chla`, `cbod`, `dox` in kg | the rest of the daily record (0.22.0), under the load's rules; reading gives the recall object's hydrograph for the day just done (`ob(iob)%hd(1)`, `recall_day.txt`) |
+| `channel_water_<sp>__outflow_taken_mass_flow_rate` | cha | out | kg s-1 | the share of `ht2`'s nitrate and P (`exch_channel`) and of `hcs2`'s salt (`exch_channel_cs`) | the mass the outflow share took on the day just done |
+| `channel_water_<sp>__groundwater_exchange_mass_flow_rate` | cha | in and out | kg s-1 | gains: salt into `hcs1` (`exch_channel_in`), nitrate and P into `ob(iob)%trans`; losses: the loss's share of `ht2` and `hcs2` | positive into the channel; set only with a gain; reading gives what was exchanged on the day just done |
+| `soil_water_sat-zone_top_<sp>__recharge_mass_flow_rate` | aqu | out | kg s-1 | `obcs(iob)%hin(1)%salt(k)`, `ob(iob)%hin%no3`, `%solp` | what reaches the aquifer, as `aqu_1d_control` takes it; nitrate is `no3_rchg` × area in `aquifer_day.txt` |
+| `point-source_water_<sp>__mass_flow_rate` | rec | in and out | kg s-1 | `rec_salt(i)%hd_salt(day,yr)%salt(k)`, `recall(i)%hd(day,yr)%no3`, `%solp` | as for the flow: daily recalls inside their records; salt needs a daily record in `salt_recall.rec`; 0 for a diversion |
+| `point-source_water_<field>__mass_flow_rate` | rec | in and out | kg s-1 | `recall(i)%hd(day,yr)%<field>`: `sed`, `san`, `sil`, `cla`, `sag`, `lag`, `grv` in metric tons; `orgn`, `sedp`, `nh3`, `no2`, `chla`, `cbod`, `dox` in kg | the rest of the daily record (0.22.0), under the load's rules; reading gives the recall object's hydrograph for the day just done (`ob(iob)%hd(1)`, `recall_day.txt`) |
 
-`<sp>` is each salt ion as SWAT+ reads it from `constituents.cs`, in the
-salt module's order (`so4`, `ca`, `mg`, `na`, `k`, `cl`, `co3`, `hco3`),
-then `no3` (nitrate, as N) and `solp` (soluble phosphorus, as P). The
-catalog is built when SWAT+ starts: without the salt module only `no3` and
-`solp` are there. SWAT+'s other constituents (`cs`: selenium, boron) and
+`<sp>` is each salt ion SWAT+ reads from `constituents.cs`, in the salt
+module's order, spelled out (`sp_word`): `sulfate`, `calcium`, `magnesium`,
+`sodium`, `potassium`, `chloride`, `carbonate`, `bicarbonate` for `so4`,
+`ca`, `mg`, `na`, `k`, `cl`, `co3`, `hco3` (a salt with another name keeps
+it), then `nitrate-as-nitrogen` (`no3`, as N) and `phosphorus~soluble`
+(`solp`, as P). The catalog is built when SWAT+ starts: without the salt
+module only the last two are there. SWAT+'s other constituents (`cs`: selenium, boron) and
 pesticides and pathogens aren't exposed.
 
 `<field>` is each of the rest of a point source's daily record, the
-recall file's columns after `flo`, `no3` and `solp` (SWAT+'s `hyd_output`):
-`sed` (sediment), `orgn` (organic N), `sedp` (organic P), `nh3` (ammonium
-N), `no2` (nitrite N), `chla` (chlorophyll a), `cbod` (carbonaceous BOD),
-`dox` (dissolved oxygen), and the sediment's size classes `san`, `sil`,
-`cla`, `sag`, `lag`, `grv` (sand, silt, clay, small and large aggregates,
-gravel). The file gives the sediment columns in metric tons a day and the
+recall file's columns after `flo`, `no3` and `solp` (SWAT+'s `hyd_output`),
+spelled out (`rcf_word`): `sediment` (`sed`), `nitrogen~organic` (`orgn`),
+`phosphorus~organic` (`sedp`), `ammonium-as-nitrogen` (`nh3`),
+`nitrite-as-nitrogen` (`no2`), `chlorophyll-a` (`chla`),
+`carbonaceous-biochemical-oxygen-demand` (`cbod`), `oxygen~dissolved`
+(`dox`), and the sediment's size classes `sediment_sand`, `sediment_silt`,
+`sediment_clay`, `sediment_aggregate~small`, `sediment_aggregate~large`,
+`sediment_gravel` (`san`, `sil`, `cla`, `sag`, `lag`, `grv`). The file gives the sediment columns in metric tons a day and the
 rest in kg a day; the variables are kg s-1 for all of them (t/day =
 kg/s x 86.4, kg/day = kg/s x 86400). They are always in the catalog, after
 the generated columns, so every variable before keeps its place. SWAT+
@@ -422,7 +426,7 @@ computes each day's stream–aquifer exchange.
   (`chf_day`, `chm_take`), so a caller that couples both a groundwater exchange and a closed
   depression books each where it goes. With the share 0, `ht2` is scaled by `1 - rto - 0`,
   bit-identical to before. Saved with the state (`SWXSTATE-12`; an 11 loads with nothing set).
-- **Chemistry with a gain** (`channel_water_<sp>__groundwater_mass_exchange_rate`, set after the
+- **Chemistry with a gain** (`channel_water_<sp>__groundwater_exchange_mass_flow_rate`, set after the
   gain): nitrate and phosphorus go into the transfer hydrograph with the water. Salt can't, because
   SWAT+ 62.0.1 sets the channel's incoming salt load (`hcs1`) again after adding the transfer's
   (Found in SWAT+ 62.0.1, item 10). So a second hook, `exch_channel_in`, right after that line,
@@ -545,7 +549,7 @@ against the soil file by SWAT+'s own layering rule on both projects, and the
 layers' water against the HRU's every day.
 
 Only additions: water leaving the soil to the groundwater is percolation,
-read with `soil_water__percolation_rate`, so a negative value is refused. A
+read with `soil_water__percolation_volume_flux`, so a negative value is refused. A
 project that runs gwflow is refused too, since gwflow would put in its own.
 gwflow also brings solutes and heat with the water. Nitrate and labile
 phosphorus it keeps by layer (`hru_soil`) and adds at the top of `nut_nlch`
@@ -577,7 +581,7 @@ percolation drains everything above field capacity the same day, the
 bottom layer sends it back down, and the soils sit at field capacity before
 storms, so no saturation-excess runoff forms.
 
-`soil_layer__saturated_zone_flag` holds the layers below the water table, a
+`soil_layer__sat-zone_flag` holds the layers below the water table, a
 state kept until set again (a set at the pause before day *d* is in force
 from day *d* on). Which layers, the one the table cuts through included, is
 the caller's rule; a set that would leave a held layer above one that isn't
@@ -591,7 +595,7 @@ processes, not new ones:
   layers above the water table, so groundwater reaches the surface only
   through the caller's own route (a land-surface drain). It stays in the
   groundwater model: the inflow read gives what went in, layer by layer,
-  and `soil_water__groundwater_inflow_not_taken_rate` what didn't, HRU by
+  and `soil_water__rejected_groundwater_inflow_volume_flux` what didn't, HRU by
   HRU. An HRU with no held layer takes the inflow layer by layer as set. Nitrate and P set with the groundwater go into the
   layers they were set on.
 - **A held layer doesn't drain.** `exch_hru_held`, after `swr_percmicro`
@@ -604,7 +608,7 @@ processes, not new ones:
   times the HRU's `perco_lim`, the rest staying in the layer. That water
   fills the held zone from the bottom up; what a full zone can't hold
   leaves as `sepbtm`, SWAT+'s percolation out of the profile, read as
-  `soil_water__percolation_rate`, the recharge. It is counted as
+  `soil_water__percolation_volume_flux`, the recharge. It is counted as
   percolation out of each held layer it passes (`soil%ly%prk`), so
   SWAT+'s nitrate leaching carries its nitrate down as for any recharge.
 - **With the top layer held** (the water table at the surface), the day's
@@ -617,7 +621,7 @@ processes, not new ones:
 - **A released layer** (flag back to 0) drains by SWAT+'s percolation over
   the following days, out of the profile as recharge.
 
-`land_surface_water__saturation_excess_runoff_rate` reads what
+`land_surface_water__saturation-excess_runoff_volume_flux` reads what
 `swr_satexcess` sends out of the top of the profile on the day
 (`exch_hru_satex`), whatever `gw_soil_flag` is. It is part of the surface
 runoff, which SWAT+ prints after its surface lag (`surq_gen`), or of a
@@ -716,8 +720,8 @@ Four variables on the hru grid, set for the next day and read after it as what w
 `land_irrigation_water__infiltration_volume_flow_rate` and
 `land_irrigation_water__runoff_volume_flow_rate` (m3 s-1), the water that enters the soil and the
 water that runs off, as SWAT+ splits its own irrigation (`irr.ops`' `surq` fraction), after any
-application loss; and `land_irrigation_water_no3__mass_flow_rate` and
-`land_irrigation_water_solp__mass_flow_rate` (kg s-1), the nitrate (as N) and soluble P the water
+application loss; and `land_irrigation_water_nitrate-as-nitrogen__mass_flow_rate` and
+`land_irrigation_water_phosphorus~soluble__mass_flow_rate` (kg s-1), the nitrate (as N) and soluble P the water
 carries. The hook, `exch_hru_irr`, is the line after `mgt_operatn` in `hru_control.f90`. SWAT+
 sets `irrig(j)%applied` and `irrig(j)%runoff` with `=` when it irrigates, and its decision tables
 (at the top of the HRU's day) and scheduled `irrm` (in `mgt_operatn`) have done so by then, so the
@@ -973,7 +977,7 @@ snow and the canopy, plus run-on: SWAT+'s `precip_eff`, not `hru_wb:precip`.
 - `land_surface_water__runoff_curve_number_max_retention_depth` (m):
   `smx` as `curno` last set it, read only. A curve number at `smx` is
   `25400 / (smx + 254)`, the lowest `sq_dailycn` gives.
-- `land_surface_water__effective_precipitation_rate` (m s-1; mm/day is
+- `land_surface_water__effective_precipitation_volume_flux` (m s-1; mm/day is
   86,400,000 times it): `precip_eff` as the hook finds it, read only. It
   starts as the day's precipitation (`hru_control`); `sq_snom` takes
   snowfall out and adds melt, `sq_canopyint` takes the canopy's catch, and
@@ -1460,7 +1464,7 @@ ones swatplus-bmi patches are listed in [SWATPLUS_FIXES.md](../SWATPLUS_FIXES.md
    curtailment test, 7,539 of 182,339 m3 recorded (4.1%) was never taken,
    on 198 low-flow days. (Shown by the curtailment test; draft issue in
    docs/upstream-issue-recall-diversion.md.) The wrapper warns when a
-   negative point source is set, and `channel_water__volume_inflow_rate`
+   negative point source is set, and `channel_entrance_water_x-section__volume_flow_rate`
    shows the shortfall. Withdrawals that must be limited to the water
    available belong in water allocation.
 3. In `wallo_withdraw.f90`, for an aquifer point of diversion, storage is
@@ -1670,7 +1674,7 @@ ones swatplus-bmi patches are listed in [SWATPLUS_FIXES.md](../SWATPLUS_FIXES.md
     printed as `satex` in `hru_wb`, only when gwflow's `gw_soil_flag` is
     on; otherwise it is in `surq_gen` with nothing to tell it apart.
     Documented, not patched; the wrapper reads it
-    (`land_surface_water__saturation_excess_runoff_rate`).
+    (`land_surface_water__saturation-excess_runoff_volume_flux`).
 29. Muskingum routing (`rte_cha` 1) on a daily step runs each day as one
     step with a substep's coefficients. `sd_hydsed_init.f90` splits the day
     into the substeps the Muskingum stability limit needs (`detmax = 2K(1 -
@@ -1734,7 +1738,7 @@ ones swatplus-bmi patches are listed in [SWATPLUS_FIXES.md](../SWATPLUS_FIXES.md
     (`ch_rtmusk.f90`, `ch_stor = (1 - rto) * ch_stor`), sediment too: on
     Osu_1hru routed by Muskingum with k 0.002 mm/hr and a sediment point
     source, 30 t over its 14 years. The exchange build records that sediment (patch 0005,
-    `channel_water_sed__seepage_mass_rate`). Still unrecorded, and not on
+    `channel_water_sediment__seepage_mass_flow_rate`). Still unrecorded, and not on
     the test projects: an inflow of 1e-6 m3 or less, whose sediment
     `ch_rtmusk` never adds; a floodplain wetland's share of an overbank
     inflow (`sd_channel_sediment3`, into `wet` of the floodplain HRUs);

@@ -26,10 +26,10 @@ from test_soil_cover import forest
 
 CN = "land_surface_water__runoff_curve_number"
 SMX = "land_surface_water__runoff_curve_number_max_retention_depth"
-PE = "land_surface_water__effective_precipitation_rate"
-SATEX = "land_surface_water__saturation_excess_runoff_rate"
+PE = "land_surface_water__effective_precipitation_volume_flux"
+SATEX = "land_surface_water__saturation-excess_runoff_volume_flux"
 MMDAY = 86400000.0                                  # mm/day per m s-1
-RUNOFF = "land_surface_water__runoff_rate"
+RUNOFF = "land_surface_water__runoff_volume_flux"
 YEARS = (2010, 2011)
 
 

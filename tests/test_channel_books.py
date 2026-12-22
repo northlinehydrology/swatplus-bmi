@@ -4,7 +4,7 @@ channel books; its docs/requests.md, swatplus-bmi request 10).
 Three reads, for the day just done:
 - `channel_water__transmission_loss_volume_flow_rate`: ch_rtmusk's own transmission loss (ch_fp_wb%tl),
   apart from what the exchange's loss and share take (exch_channel adds those to ch_wat_d%seep);
-- `channel_water__floodplain_volume`: the water on the floodplain at the day's end (fp_stor);
+- `channel_floodplain_water__volume`: the water on the floodplain at the day's end (fp_stor);
   `channel_water__volume` is the channel's own (ch_stor);
 - `channel_water__diversion_volume_flow_rate`: what SWAT+'s water allocation took from the channel's
   routed outflow (patches/62.0.1/exchange/0007, around sd_channel_control3's wallo_control).
@@ -28,17 +28,17 @@ from swatplus_bmi import SwatPlusBmi
 from test_allocation import RATE, add_allocation
 from test_channel_surface import YEARS, edit, floodplain
 
-QIN = "channel_water__volume_inflow_rate"
-QOUT = "channel_water__volume_outflow_rate"
+QIN = "channel_entrance_water_x-section__volume_flow_rate"
+QOUT = "channel_exit_water_x-section__volume_flow_rate"
 VOL = "channel_water__volume"
-GW = "channel_water__groundwater_volume_exchange_rate"
-TAKEN = "channel_water__outflow_taken_volume_rate"
+GW = "channel_water__groundwater_exchange_volume_flow_rate"
+TAKEN = "channel_water__outflow_taken_volume_flow_rate"
 IRR = "channel_water__irrigation_withdrawal_volume_flow_rate"
 TL = "channel_water__transmission_loss_volume_flow_rate"
-FPV = "channel_water__floodplain_volume"
+FPV = "channel_floodplain_water__volume"
 DIV = "channel_water__diversion_volume_flow_rate"
 RAIN, EVAP, SEEP = "channel_sd:precip", "channel_sd:evap", "channel_sd:seep"
-WDR = "place_of_use_water__volume_withdrawal_rate"
+WDR = "place-of-use_water__withdrawal_volume_flow_rate"
 NEW = (TL, FPV, DIV)
 READ = (QIN, QOUT, VOL, GW, TAKEN, IRR, TL, FPV, DIV, RAIN, EVAP, SEEP, WDR)
 

@@ -41,7 +41,7 @@ def test_a_run_stopped_early_keeps_its_daily_output_to_that_day():
     m = SwatPlusBmi()
     m.initialize(str(run))
     m.update_until(1000)
-    q = m.get_value("channel_water__volume_outflow_rate", np.empty(1, np.float32))
+    q = m.get_value("channel_exit_water_x-section__volume_flow_rate", np.empty(1, np.float32))
     m.finalize()                                              # before SWAT+'s last day: stops it
     lines = (run / "channel_sd_day.txt").read_text().splitlines()
     assert len(lines) == 1000 + 3                             # three header lines, then each day run

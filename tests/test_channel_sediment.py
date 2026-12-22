@@ -22,15 +22,17 @@ from swatplus_bmi import SwatPlusBmi
 from test_point_source_loads import with_every_field
 from test_reading import daily_table
 
-PS = "point_source_water__volume_flow_rate"
-GW = "channel_water__groundwater_volume_exchange_rate"
+PS = "point-source_water__volume_flow_rate"
+GW = "channel_water__groundwater_exchange_volume_flow_rate"
 SHARE = "channel_water__outflow_taken_fraction"
-SED = "channel_water_sed__"
-IN, OUT, FP, BEDDEP, BANK, BEDERO, SEEP, TAKEN, EXCH, MASS = (
-    SED + n for n in ("inflow_mass_rate", "outflow_mass_rate", "floodplain_deposition_mass_rate",
-                      "bed_deposition_mass_rate", "bank_erosion_mass_rate", "bed_erosion_mass_rate",
-                      "seepage_mass_rate", "outflow_taken_mass_rate",
-                      "groundwater_mass_exchange_rate", "mass"))
+SED = "channel_water_sediment__"
+IN = "channel_entrance_water_x-section_sediment__mass_flow_rate"
+OUT = "channel_exit_water_x-section_sediment__mass_flow_rate"
+FP, BEDDEP, BANK, BEDERO, SEEP, TAKEN, EXCH, MASS = (
+    SED + n for n in ("floodplain_deposition_mass_flow_rate", "bed_deposition_mass_flow_rate",
+                      "bank_erosion_mass_flow_rate", "bed_erosion_mass_flow_rate",
+                      "seepage_mass_flow_rate", "outflow_taken_mass_flow_rate",
+                      "groundwater_exchange_mass_flow_rate", "mass"))
 BUDGET = (IN, OUT, FP, BEDDEP, BANK, BEDERO, SEEP, TAKEN, EXCH, MASS)
 
 

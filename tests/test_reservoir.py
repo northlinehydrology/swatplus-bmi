@@ -20,13 +20,13 @@ from test_reading import daily_table
 
 V = "reservoir_water__volume"
 AREA = "reservoir_water_surface__area"
-QIN = "reservoir_water__volume_inflow_rate"
-QOUT = "reservoir_water__volume_outflow_rate"
+QIN = "reservoir_water~incoming__volume_flow_rate"
+QOUT = "reservoir_water~outgoing__volume_flow_rate"
 PCP = "reservoir_water__precipitation_volume_flow_rate"
 EVAP = "reservoir_water__evaporation_volume_flow_rate"
 SEEP = "reservoir_water__seepage_volume_flow_rate"
-GW = "reservoir_water__groundwater_volume_exchange_rate"
-CHA = "channel_water__volume_outflow_rate"
+GW = "reservoir_water__groundwater_exchange_volume_flow_rate"
+CHA = "channel_exit_water_x-section__volume_flow_rate"
 RATES = [QIN, QOUT, PCP, EVAP, SEEP, GW, CHA]
 
 

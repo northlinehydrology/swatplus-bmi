@@ -3,15 +3,15 @@ and the saturation excess.
 
 For a groundwater model coupled through the BMI (Basin Ledger's link to MODFLOW 6):
 
-- soil_layer__saturated_zone_flag holds an HRU's layers below a water table, a state kept until
+- soil_layer__sat-zone_flag holds an HRU's layers below a water table, a state kept until
   set again. A held layer doesn't drain: swr_percmain's layer loop gives back its percolation,
   and its lateral flow unless the run has held_lateral = "swat" (exch_hru_held). Water that
   percolates into a full held zone leaves the profile as SWAT+'s percolation, the recharge.
-- The groundwater inflow (soil_layer_water__groundwater_inflow_rate) goes in after the day's ET
+- The groundwater inflow (soil_layer_water__groundwater_inflow_volume_flux) goes in after the day's ET
   and management, before surface runoff, for every run (exch_hru_gwsoil, now in hru_control),
   so the day's curve number sees it. With held layers, the HRU's set inflow fills them first,
   bottom up, to saturation, and only them; what they can't take is read as not taken.
-- land_surface_water__saturation_excess_runoff_rate reads what swr_satexcess sends out of the
+- land_surface_water__saturation-excess_runoff_volume_flux reads what swr_satexcess sends out of the
   top of the profile, whatever gw_soil_flag is (exch_hru_satex).
 
 Test project: Osu_1hru (one HRU, six layers) made an evergreen forest without its paddy
@@ -29,15 +29,15 @@ from swatplus_bmi import ExchangeError, SwatPlusBmi
 from test_reading import daily_table
 from test_soil_cover import forest
 
-HELD = "soil_layer__saturated_zone_flag"
-SATEX = "land_surface_water__saturation_excess_runoff_rate"
-GW = "soil_layer_water__groundwater_inflow_rate"
-GWH = "soil_water__groundwater_inflow_rate"
-NOT = "soil_water__groundwater_inflow_not_taken_rate"
+HELD = "soil_layer__sat-zone_flag"
+SATEX = "land_surface_water__saturation-excess_runoff_volume_flux"
+GW = "soil_layer_water__groundwater_inflow_volume_flux"
+GWH = "soil_water__groundwater_inflow_volume_flux"
+NOT = "soil_water__rejected_groundwater_inflow_volume_flux"
 ST = "soil_layer_water__depth"
-UL = "soil_layer_water__saturation_depth"
-FC = "soil_layer_water__field_capacity_depth"
-PERC = "soil_water__percolation_rate"
+UL = "soil_layer_water__saturated_depth"
+FC = "soil_layer_water__field-capacity_depth"
+PERC = "soil_water__percolation_volume_flux"
 MM_DAY = 86_400_000.0          # m/s -> mm/day
 YEARS = (2010, 2011)
 
@@ -167,7 +167,7 @@ def test_held_layers_keep_their_water_and_the_balance_closes():
     stock = stock_run("wt-hold-stock")
     need(EXCHANGE)
     run, back, ul = held_run("wt-hold", lambda d, m: (BOTTOM3 if d == SPRING else None, None),
-                             read=("land_surface__evapotranspiration_rate",))
+                             read=("land_surface_water__evapotranspiration_volume_flux",))
     wb, st = wb_of(run), wb_of(stock)
     days = sorted(back)
     for d0, d1 in zip(days[SPRING:], days[SPRING + 1:]):
