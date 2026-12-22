@@ -3,8 +3,33 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
-## Unreleased
+## 0.25.0 (unreleased)
 
+- Renamed: the curated BMI variables follow CSDMS Standard Names, one name for one quantity across Northline's BMI
+  wrappers. 112 of the 146 are renamed and 34 keep their names; docs/standard-names.md lists every variable with its
+  name before. Twelve are now in the CSDMS registry, seven of them reached by a rename. For example:
+  - `channel_water__volume_outflow_rate` is `channel_exit_water_x-section__volume_flow_rate`, and the inflow
+    `channel_entrance_water_x-section__volume_flow_rate`.
+  - `soil_water_table_surface__depth` and `soil_water_table__recharge_rate` are `soil_water_sat-zone_top__depth` and
+    `soil_water_sat-zone_top__recharge_volume_flux`.
+  - Rates in m s-1 end in `_volume_flux`, in m3 s-1 in `_volume_flow_rate` and in kg s-1 in `_mass_flow_rate`
+    (`soil_water__percolation_volume_flux`, `channel_water__groundwater_exchange_volume_flow_rate`).
+  - `point_source_water_*` and `place_of_use_water_*` are `point-source_water_*` and `place-of-use_water_*`.
+  - Species and point source fields are spelled out: `channel_water_no3__mass_concentration` is
+    `channel_water_nitrate-as-nitrogen__mass_concentration`, `solp` is `phosphorus~soluble`, `so4` is `sulfate`,
+    `sed` is `sediment`, `cbod` is `carbonaceous-biochemical-oxygen-demand`, and so on. An aquifer's recharge mass
+    takes the water's recharge object: `aquifer_water_no3__recharge_mass_rate` is
+    `soil_water_sat-zone_top_nitrate-as-nitrogen__recharge_mass_flow_rate`.
+  - The weather gages' daily extremes are `atmosphere_bottom_air__diurnal_max_of_temperature` and
+    `atmosphere_bottom_air__diurnal_min_of_temperature`, and the wind is
+    `atmosphere_bottom_air_flow__reference_height_speed`.
+
+  The old names are gone, with no aliases. The generated reads (`<file>:<column>`) keep SWAT+'s names. The exchange
+  change needs a rebuild.
+- The groundwater nitrate and P into a soil layer
+  (`soil_layer_water_phosphorus~soluble__groundwater_inflow_mass_flow_rate`) was described as labile P and its HRU
+  total as soluble P. It is the same pool (`soil1(j)%mp(k)%lab`, which `nut_solp` leaches as soluble P), and the
+  docs now say soluble P for both. Nothing in the values changed.
 - Units are UDUNITS strings, as BMI's `get_var_units` asks. The printed daily columns carried SWAT+'s labels, ten of
   which UDUNITS can't read (`kgha`, `kgN`, `----`, `mj/m^2` and others), and `tons`, which UDUNITS reads as the
   U.S. short ton (907.18 kg) where SWAT+ means the metric tonne: a caller converting through UDUNITS was 9.3% low.
