@@ -3,7 +3,7 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
-## 0.25.0 (unreleased)
+## 0.25.0 (2026-12-22)
 
 - Renamed: the curated BMI variables follow CSDMS Standard Names, one name for one quantity across Northline's BMI
   wrappers. 112 of the 146 are renamed and 34 keep their names; docs/standard-names.md lists every variable with its
