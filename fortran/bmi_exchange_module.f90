@@ -246,7 +246,7 @@
       real, dimension(:), allocatable :: hly_gw          !! mm/day     |groundwater into the soil layer set for the next day
       logical, dimension(:), allocatable :: hly_gw_on
       real, dimension(:), allocatable :: hly_gw_day      !! mm/day     |groundwater put into the soil layer the day just done
-      !! by nutrient (1 nitrate as N, 2 labile P) and layer, kg/day: mass with that groundwater
+      !! by nutrient (1 nitrate as N, 2 soluble P) and layer, kg/day: mass with that groundwater
       real, dimension(:,:), allocatable :: hly_gwm
       logical, dimension(:,:), allocatable :: hly_gwm_on
       real, dimension(:,:), allocatable :: hly_gwm_day
@@ -1454,7 +1454,7 @@
       subroutine exch_hru_gwsoil_mass (j, k)
 
 !!    called at the top of nut_nlch (k = 1, nitrate) and nut_solp (k = 2,
-!!    labile phosphorus), right after gwflow adds what its groundwater
+!!    soluble phosphorus), right after gwflow adds what its groundwater
 !!    brings to the soil: adds the mass set with the day's groundwater to
 !!    each of the HRU's layers and counts it as SWAT+ counts gwflow's
 !!    (gwsoiln, gwsoilp, printed in hru_nb)
@@ -1464,7 +1464,7 @@
       use hru_module, only : hru, gwsoiln, gwsoilp
 
       integer, intent(in) :: j                            !HRU number
-      integer, intent(in) :: k                            !1 nitrate, 2 labile P
+      integer, intent(in) :: k                            !1 nitrate, 2 soluble P
       integer :: ly = 0
       integer :: i = 0
       real :: add = 0.                                    !kg/ha
@@ -2843,7 +2843,7 @@
 
       case ("soil_water_nitrate-as-nitrogen__groundwater_inflow_mass_flow_rate",                           &
             "soil_water_phosphorus~soluble__groundwater_inflow_mass_flow_rate")
-        !! the day's nitrate or labile P into the soil profile with groundwater, gwflow's and set
+        !! the day's nitrate or soluble P into the soil profile with groundwater, gwflow's and set
         allocate (val(sp_ob%hru), source = 0.d0)
         do i = 1, sp_ob%hru
           iob = sp_ob1%hru + i - 1

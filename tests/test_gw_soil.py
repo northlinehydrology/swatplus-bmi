@@ -196,7 +196,7 @@ def test_refusals_keep_nothing():
 
 
 def test_nitrate_and_phosphorus_come_with_the_water():
-    """Every fifth day of the first year, water and a different nitrate and labile P mass into
+    """Every fifth day of the first year, water and a different nitrate and soluble P mass into
     each layer. Read back as set, and printed (gwsoiln, gwsoilp in hru_nb, kg/ha) as SWAT+
     prints gwflow's; nothing on the other days."""
     need(EXCHANGE)

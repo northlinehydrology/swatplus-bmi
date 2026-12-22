@@ -360,10 +360,10 @@ read with `land_surface_water__saturation-excess_runoff_volume_flux`. A held lay
 that isn't; release a layer (0) and SWAT+ drains it. The flags are refused in a project that
 runs gwflow.
 
-Nitrate (as N) and labile phosphorus come up with the water as gwflow brings them: with the
+Nitrate (as N) and soluble phosphorus come up with the water as gwflow brings them: with the
 water set for a layer, set `soil_layer_water_nitrate-as-nitrogen__groundwater_inflow_mass_flow_rate` and
 `soil_layer_water_phosphorus~soluble__groundwater_inflow_mass_flow_rate` (kg s-1 into the layer). They go into the
-layer's nitrate and labile P where gwflow adds its own (at the start of `nut_nlch` and
+layer's nitrate and soluble P where gwflow adds its own (at the start of `nut_nlch` and
 `nut_solp`), counted as `gwsoiln` and `gwsoilp` in `hru_nb`. A mass without water set for its
 layer is refused.
 
@@ -557,7 +557,7 @@ without coordinates (rank 1; x and y are NaN).
 | `soil_layer_water__saturated_depth` | HRU soil layers | no | m | water at saturation, above the wilting point (`ul`) |
 | `soil_layer__saturated_hydraulic_conductivity` | HRU soil layers | no | m s-1 | `k` (mm/hr) |
 | `soil_layer_water_nitrate-as-nitrogen__groundwater_inflow_mass_flow_rate` | HRU soil layers | with the layer's water | kg s-1 | nitrate (N) with the groundwater, into the layer's nitrate |
-| `soil_layer_water_phosphorus~soluble__groundwater_inflow_mass_flow_rate` | HRU soil layers | with the layer's water | kg s-1 | labile P with the groundwater, into the layer's labile P |
+| `soil_layer_water_phosphorus~soluble__groundwater_inflow_mass_flow_rate` | HRU soil layers | with the layer's water | kg s-1 | soluble P with the groundwater, into the layer's labile P (`%lab`) |
 | `soil_water_nitrate-as-nitrogen__groundwater_inflow_mass_flow_rate`, `soil_water_phosphorus~soluble__groundwater_inflow_mass_flow_rate` | HRUs | no | kg s-1 | `gwsoiln`, `gwsoilp` in `hru_nb_day.txt` (kg/ha) × area: gwflow's or set |
 | `atmosphere_water__precipitation_leq-volume_flux` | precipitation gages | yes (records ahead) | m s-1 | the gage's `.pcp` record (mm/day) |
 | `atmosphere_bottom_air__diurnal_max_of_temperature` | temperature gages | yes (records ahead) | degC | the `.tmp` record's maximum |

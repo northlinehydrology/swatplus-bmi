@@ -93,7 +93,7 @@ add one in `ch_rtmusk.f90`, two in `sd_channel_control3.f90` and one in `surface
 | `exch_hru_gwsoil` | `hru_control.f90`, right after `exch_hru_irr`, before `surface` (until 0.16: in `swr_percmain.f90`, after `gwflow_soil`) | adds the groundwater set for the day to the HRU's soil layers, counted in `gwsoilq` as gwflow's is, and sums the profile's water again (`soil(j)%sw`) for the day's curve number; with held layers, fills them first (The water table) |
 | `exch_hru_held` | `swr_percmain.f90`'s layer loop, right after `swr_percmicro` | a held layer gives back its percolation (and lateral flow, unless `held_lateral = "swat"`); the layer above the water table percolates as the bottom of the profile does (`perco_lim`); water percolating into a full held zone leaves as `sepbtm` (The water table) |
 | `exch_hru_satex` | `swr_satexcess.f90`, where water above saturation leaves the top of the profile | adds it to the day's saturation excess for the read; only adds up |
-| `exch_hru_gwsoil_mass` | `nut_nlch.f90` and `nut_solp.f90`, right after gwflow adds its groundwater's nitrate and P | adds the nitrate and labile P set with the day's groundwater, counted in `gwsoiln`, `gwsoilp` |
+| `exch_hru_gwsoil_mass` | `nut_nlch.f90` and `nut_solp.f90`, right after gwflow adds its groundwater's nitrate and P | adds the nitrate and soluble P set with the day's groundwater, counted in `gwsoiln`, `gwsoilp` |
 | `exch_end` | `time_control`, after the year loop | sends `@ended`, then answers commands until told to finish |
 
 The wait and the apply are split around `wallo_start_day` for two reasons.
@@ -551,7 +551,7 @@ layers' water against the HRU's every day.
 Only additions: water leaving the soil to the groundwater is percolation,
 read with `soil_water__percolation_volume_flux`, so a negative value is refused. A
 project that runs gwflow is refused too, since gwflow would put in its own.
-gwflow also brings solutes and heat with the water. Nitrate and labile
+gwflow also brings solutes and heat with the water. Nitrate and soluble
 phosphorus it keeps by layer (`hru_soil`) and adds at the top of `nut_nlch`
 and `nut_solp`, to `soil1(j)%mn(k)%no3` and `soil1(j)%mp(k)%lab`, counted
 in `gwsoiln` and `gwsoilp` (`hru_nb`). A second hook, `exch_hru_gwsoil_mass`,
