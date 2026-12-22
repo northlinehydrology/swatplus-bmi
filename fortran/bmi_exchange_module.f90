@@ -1655,7 +1655,8 @@
 !!    with manure allocation, whose mallo_control runs between the day's decision tables
 !!    and the pause, so a set there can't be in a table's place (docs/design.md); and a land
 !!    use whose schedule has auto operations that no HRU started with, which stock SWAT+
-!!    62.0.1 can't run (docs/design.md, Found in SWAT+ 62.0.1, item 30)
+!!    62.0.1 can't run (docs/design.md, Found in SWAT+ 62.0.1, item 30), and one whose auto
+!!    operations the HRU's decision table counters don't hold (item 35)
 
       use hru_module, only : hru
       use maximum_data_module, only : db_mx
@@ -1690,11 +1691,45 @@
                   "it, which stock SWAT+ can't run (item 30); give an HRU that schedule from the start"
             return
           end if
+          if (.not. dtbl_fits(j, isched)) then
+            msg = "HRU " // itoa(j) // " started on a schedule whose auto operations differ " //   &
+                  "from " // trim(sched(isched)%name) // "'s (land use " // trim(lum(ilu)%name) // &
+                  "): stock SWAT+ sizes an HRU's decision table counters once, from its first " // &
+                  "schedule, and lu_change doesn't remake them (item 35)"
+            return
+          end if
         end if
       end if
 
       return
       end function lu_refused
+
+
+      logical function dtbl_fits (j, isched)
+
+!!    whether HRU j's decision table counters (pcom%dtbl, sized once by hru_dtbl_actions_init
+!!    from the HRU's first schedule) hold schedule isched's auto operations
+
+      use plant_module, only : pcom
+      use mgt_operations_module, only : sched
+      use conditional_module, only : dtbl_lum
+
+      integer, intent(in) :: j, isched
+      integer :: iauto = 0
+      integer :: id = 0
+
+      dtbl_fits = .false.
+      if (.not. allocated(pcom(j)%dtbl)) return
+      if (size(pcom(j)%dtbl) < sched(isched)%num_autos) return
+      do iauto = 1, sched(isched)%num_autos
+        id = sched(isched)%num_db(iauto)
+        if (.not. allocated(pcom(j)%dtbl(iauto)%num_actions)) return
+        if (.not. allocated(pcom(j)%dtbl(iauto)%days_act)) return
+        if (size(pcom(j)%dtbl(iauto)%num_actions) < dtbl_lum(id)%acts) return
+        if (size(pcom(j)%dtbl(iauto)%days_act) < dtbl_lum(id)%acts) return
+      end do
+      dtbl_fits = .true.
+      end function dtbl_fits
 
 !!    --------------------------------------------------------------------
       real(8) function mass_value (name, j)

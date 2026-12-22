@@ -262,3 +262,29 @@ def test_the_mass_a_change_drops_is_read_before_and_after_the_set():
     rsdin = 10000.0
     assert after[MASS[3]] == pytest.approx(0.42 * rsdin / 10 / 1e4, rel=1e-6)
     assert after[MASS[4]] == pytest.approx(0.42 * rsdin / 100 / 1e4, rel=1e-6)
+
+
+def test_an_hru_without_decision_table_counters_is_refused_a_schedule_with_autos():
+    """Item 35: Ames_sub1's hru0002 starts on mgt_08, which has no auto operations, so stock SWAT+
+    gives it no decision table counters (pcom%dtbl); cosy_lum's mgt_01 has autos that the other
+    HRUs start with. lu_change keeps the counters, and the next day's hru_control reads them out
+    of bounds (a segfault without bounds checks), so the set is refused. The other way, an HRU on
+    mgt_01 into mntill_corn_lum's mgt_08, has nothing to count and is set."""
+    need(EXCHANGE)
+    m = SwatPlusBmi()
+    m.initialize(str(project("Ames_sub1", "lu-ames-item31")))
+    lus = m.land_uses()
+    n = m.get_grid_size(m.get_var_grid(LU))
+    m.update()
+    v = m.get_value(LU, np.empty(n))
+    start = v.copy()
+    v[1] = lus.index("cosy_lum") + 1.0
+    with pytest.raises(Exception, match="item 35"):
+        m.set_value(LU, v)
+    assert (m.get_value(LU, np.empty(n)) == start).all()
+    v = start.copy()
+    v[2] = lus.index("mntill_corn_lum") + 1.0
+    m.set_value(LU, v)
+    m.update_until(30)
+    assert m.get_value(LU, np.empty(n))[2] == lus.index("mntill_corn_lum") + 1.0
+    m.finalize()

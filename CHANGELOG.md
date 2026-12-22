@@ -11,7 +11,9 @@ SWAT+ releases each version supports are in COMPATIBILITY.md.
   pause of day D gives every output file byte for byte what a `scen_lu.dtl` change on day D gives stock SWAT+. It sets
   no storage; the soil water, snow and lag stores stay where they are. Setting the land use the HRU has changes
   nothing. Refused: a value that isn't a row, a project with manure allocation, and a land use whose
-  schedule has auto operations no HRU started with (stock SWAT+ crashes there, item 30). Save, load and branch carry
+  schedule has auto operations no HRU started with (stock SWAT+ crashes there, item 30), and a schedule whose auto
+  operations the HRU's decision table counters don't hold (sized once from its first schedule: stock SWAT+ crashes
+  the next day, item 35). Save, load and branch carry
   a set change; a set after a load is how a scenario changes land after a shared warm-up. The exchange change needs a
   rebuild. "Land use" is no longer among the scenario-only inputs.
 - What a land use change drops, read on the HRU grid in kg m-2: the plants' whole mass, nitrogen and phosphorus

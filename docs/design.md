@@ -1855,6 +1855,18 @@ ones swatplus-bmi patches are listed in [SWATPLUS_FIXES.md](../SWATPLUS_FIXES.md
     export off. (Found writing `tests/test_channel_surface.py`; the write
     found by the Windows CI, Dec 6, 2026.)
 
+35. A land use change (`lu_change`) leaves the HRU's decision table counters
+    (`pcom(j)%dtbl`) as `hru_dtbl_actions_init` sized them once, from the
+    HRU's first schedule. An HRU that started on a schedule without auto
+    operations has none, so after a change into a schedule with them
+    `hru_control.f90` reads `pcom(j)%dtbl(1)` unallocated the next day: a
+    segmentation fault in stock 62.0.1, and the bounds-checked build stops at
+    line 217 (Ames_sub1's hru0002, on `mgt_08`, changed to `cosy_lum`, whose
+    `mgt_01` runs `irr_year_irr`). Changes the other way, or between
+    schedules whose counters fit, run cleanly. Not patched: the set refuses
+    a schedule whose auto operations the HRU's counters don't hold.
+    (Found by Basin Ledger's tests on Ames_sub1, Dec 22, 2026.)
+
 Items 7–9 and 12 were found by a study's model build (Nov 6, 2026) and
 confirmed by reading the source. Items 10, 11 and 13–15 were found while
 adding chemistry to the exchange (0.5.0), and item 16 by the nightly
@@ -1867,7 +1879,7 @@ withdrawals (0.14.0), items 24 and 25 while adding irrigation applied from outsi
 while adding the soil cover (0.16.0), item 28 while adding the water table (0.17.0), item 29
 by the Rappahannock study's routing (Nov 27, 2026), item 30 while testing dated land changes,
 items 31 and 32 while adding the channel sediment budget (0.22.0), item 33 by the
-Rappahannock study's storm volumes after dry spells (Dec 6, 2026), and item 34 while testing its fix.
+Rappahannock study's storm volumes after dry spells (Dec 6, 2026), item 34 while testing its fix, and item 35 by Basin Ledger's dated land change tests (Dec 22, 2026).
 
 ### Patches that fix SWAT+
 
