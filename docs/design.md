@@ -221,13 +221,15 @@ of BMI, as 8-byte reals (`float64`) in SI units; flows that SWAT+ keeps in
 m3/day are converted to m3/s in 8-byte arithmetic. So a value read and set
 back is SWAT+'s own 4-byte value to the bit, which 4-byte conversion didn't
 give (it changed about one value in seven by one step). Names follow CSDMS Standard Names (object, then quantity).
-`channel_water__volume`, `channel_water__volume_inflow_rate`,
-`channel_water__volume_outflow_rate` and `soil_water_table__recharge_rate`
-are on the CSDMS list (TopoFlow names,
-checked Nov 4, 2026). The others are new, built the same way:
-`soil_water_table_surface__depth` follows CSDMS's
-`soil_water_table_surface__elevation`, and the aquifer and place-of-use
-names follow the channel ones. CSDMS lists no aquifer or withdrawal names.
+Five are in the CSDMS registry (`channel_water__volume`,
+`snowpack__liquid-equivalent_depth`,
+`atmosphere_water__precipitation_leq-volume_flux`,
+`land_surface_radiation~incoming~shortwave__energy_flux` and
+`atmosphere_bottom_air_water~vapor__relative_saturation`). The others are
+new, built by the same rules: the registry was last updated in 2016 and
+lists no aquifer, reservoir or withdrawal names. docs/standard-names.md
+gives each name's status and the closest registry name, checked by
+tests/test_standard_names.py against the registry pinned in tests/data.
 
 | Variable | Grid | In/out | Units | SWAT+ source | Notes |
 |---|---|---|---|---|---|
@@ -237,7 +239,7 @@ names follow the channel ones. CSDMS lists no aquifer or withdrawal names.
 | `aquifer_water__volume` | aqu | out | m3 | `aqu_d(i)%stor` (mm) x 10 x area (ha) | `stor` in `aquifer_day.txt` |
 | `soil_water_table_surface__depth` | aqu | out | m | `aqu_d(i)%dep_wt` | depth to the water table, `dep_wt` |
 | `aquifer_water__volume_outflow_rate` | aqu | out | m3 s-1 | `ob(iob)%hd(1)%flo` | return flow, `flo` in `aquifer_day.txt` |
-| `soil_water_table__recharge_rate` | aqu | out | m s-1 | `aqu_d(i)%rchrg` (mm/day) | `rchrg` in `aquifer_day.txt`; a CSDMS name; what MODFLOW 6's recharge package takes |
+| `soil_water_table__recharge_rate` | aqu | out | m s-1 | `aqu_d(i)%rchrg` (mm/day) | `rchrg` in `aquifer_day.txt`; what MODFLOW 6's recharge package takes |
 | `channel_water__depth` | cha | out | m | SWAT+'s rating curve (`rcurv_interp_flo`) at the day's mean outflow, `ch_out_d(i)%flo` | the working rating curve `rcurv` is put back after, so reading changes nothing |
 | `channel_water__groundwater_volume_exchange_rate` | cha | in and out | m3 s-1 | gains into `ob(iob)%trans`; losses from `ht2` after routing, counted in `ch_wat_d(i)%seep` | positive into the channel; reading gives what was exchanged on the day just done |
 | `channel_water__outflow_taken_fraction` | cha | in and out | 1 | that share of `ht2` after routing, before a loss, counted in `ch_wat_d(i)%seep` (`exch_channel`) | 0 to 1, for the next day; reading gives the share taken on the day just done (0 with no outflow) |

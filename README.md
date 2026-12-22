@@ -592,9 +592,12 @@ took. The bed's erosion is reported but isn't in it (SWAT+ 62.0.1 never adds it 
 SWAT+ keeps no record of the seepage's sediment; a one-line hook in `ch_rtmusk` records it
 (docs/design.md, A channel's sediment budget, and Found in SWAT+ 62.0.1, items 31 and 32).
 
-Names follow [CSDMS Standard Names](https://csdms.colorado.edu/wiki/CSDMS_Standard_Names). The
-channel volume and flow names and the recharge name are on the CSDMS list. The others are new,
-built the same way. SWAT+ keeps 4-byte reals; values come out of BMI as 8-byte reals
+Names follow [CSDMS Standard Names](https://csdms.colorado.edu/wiki/CSDMS_Standard_Names).
+The registry was last updated in 2016, so most names here are new, built by its rules.
+[docs/standard-names.md](docs/standard-names.md) gives each variable's status, the closest
+registry name and the SWAT+ variable it reads; a test holds it to the catalog.
+
+SWAT+ keeps 4-byte reals; values come out of BMI as 8-byte reals
 (`float64`), so a value read and set back is SWAT+'s own to the bit. Every variable is checked
 against SWAT+'s own daily output in the tests, to the digits SWAT+ prints, except five SWAT+
 62.0.1 can't show: an aquifer's salt recharge and a point source's salt load (its salt module
@@ -1035,6 +1038,7 @@ folders once it passes (set `SWATPLUS_BMI_KEEP_RUNS=1` to keep them).
 | Values read are SWAT+'s | every variable, every day, against SWAT+'s daily output files |
 | Every printed daily column | each generated read, every object, every day, against the printed file; NaN in skipped years |
 | Units | every variable's units a UDUNITS string (checked with gimli.units, as bmi-tester does); SWAT+'s tons converting as metric tonnes |
+| Standard names | every curated name against the CSN grammar; docs/standard-names.md lists exactly the catalog's curated names, with each status against the CSDMS registry pinned in `tests/data/` |
 | BMI conformance | CSDMS's bmi-tester, every stage, with its unit checks, on Osu_1hru and Ames_sub1 (`tools/bmi_conformance.py`; bmi-tester pinned to CSDMS's main, whose checks know BMI 2.0's `points` grids) |
 | Parameters at initialize | changes through the config against stock SWAT+ given the same `calibration.cal`, byte for byte; objects and conditions by the first day's curve number; every refusal |
 | Arrays cross exactly | any 8-byte bit pattern (zeros of both signs, subnormals, the largest reals, infinities, NaN payloads, 300,000 random patterns) sent to SWAT+ and back unchanged; 4-byte values set read back to the bit; a refused command leaves both ends in step, on a branch too |
