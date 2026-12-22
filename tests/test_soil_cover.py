@@ -28,7 +28,7 @@ ABGR = "land_vegetation__above-ground_mass-per-area_density"
 LEAF = "land_vegetation_leaf__mass-per-area_density"
 RSD = "land_surface_residue__mass-per-area_density"
 READS = (COVER, ABGR, LEAF, RSD)
-ET = "land_surface__evapotranspiration_rate"
+ET = "land_surface_water__evapotranspiration_volume_flux"
 YEARS = (2010, 2011)
 KGHA = 1e4                                          # kg/ha per kg/m2
 

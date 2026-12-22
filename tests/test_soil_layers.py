@@ -1,7 +1,7 @@
 """Each HRU soil layer as SWAT+ keeps it (read only, 0.7.0).
 
 What a groundwater model needs to size and place the water it gives back to
-the soil (soil_layer_water__groundwater_inflow_rate): where each layer ends,
+the soil (soil_layer_water__groundwater_inflow_volume_flux): where each layer ends,
 the water in it and how much it holds, all as SWAT+ keeps them, with the
 water depths above the wilting point (st, fc, ul). SWAT+ adds a 10 mm top
 layer to the soil's file layers, with the first file layer's properties.
@@ -17,9 +17,9 @@ from swatplus_bmi import SwatPlusBmi
 BOTTOM = "soil_layer_bottom__depth"
 THICK = "soil_layer__thickness"
 WATER = "soil_layer_water__depth"
-WP = "soil_layer_water__wilting_point_depth"
-FC = "soil_layer_water__field_capacity_depth"
-SAT = "soil_layer_water__saturation_depth"
+WP = "soil_layer_water__wilting-point_depth"
+FC = "soil_layer_water__field-capacity_depth"
+SAT = "soil_layer_water__saturated_depth"
 K = "soil_layer__saturated_hydraulic_conductivity"
 LAYERS = (BOTTOM, THICK, WATER, WP, FC, SAT, K)
 SW = "soil_water__depth"

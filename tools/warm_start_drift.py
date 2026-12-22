@@ -36,13 +36,13 @@ import numpy as np
 
 SOIL = "soil_water__depth"                       # m, per HRU
 SNOW = "snowpack__liquid-equivalent_depth"       # m, per HRU
-ET = "land_surface__evapotranspiration_rate"     # m s-1, per HRU
+ET = "land_surface_water__evapotranspiration_volume_flux"     # m s-1, per HRU
 AQU = "aquifer_water__volume"                    # m3, per aquifer
 CHA = "channel_water__volume"                    # m3, per channel
 RES = "reservoir_water__volume"                  # m3, per reservoir
-FLOW = "channel_water__volume_outflow_rate"      # m3 s-1, per channel
-LAYER = ("soil_layer_water__depth", "soil_layer_water__field_capacity_depth",
-         "soil_layer_water__saturation_depth")   # m, per HRU layer
+FLOW = "channel_exit_water_x-section__volume_flow_rate"      # m3 s-1, per channel
+LAYER = ("soil_layer_water__depth", "soil_layer_water__field-capacity_depth",
+         "soil_layer_water__saturated_depth")   # m, per HRU layer
 
 
 def set_days(project: Path, first: dt.date, last: dt.date) -> None:

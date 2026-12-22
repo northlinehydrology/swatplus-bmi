@@ -24,7 +24,7 @@ from swatplus_bmi import ExchangeError, SwatPlusBmi
 from swatplus_bmi.exchange import merge_report as report, unreviewed_merges
 
 ST = "soil_layer_water__depth"
-FC = "soil_layer_water__field_capacity_depth"
+FC = "soil_layer_water__field-capacity_depth"
 CHANGES = [{"name": "esco", "value": 20.0},
            {"name": "cn2", "value": -10.0},
            {"name": "awc", "value": 25.0}]

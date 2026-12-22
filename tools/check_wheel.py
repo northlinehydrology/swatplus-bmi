@@ -31,7 +31,7 @@ assert "_bin" in exe.parts, f"not the wheel's own executable: {exe}"
 m = SwatPlusBmi()
 m.initialize(sys.argv[1])
 m.update_until(30)
-q = m.get_value("channel_water__volume_outflow_rate", __import__("numpy").zeros(1))
+q = m.get_value("channel_exit_water_x-section__volume_flow_rate", __import__("numpy").zeros(1))
 m.finalize()
 print(f"ran 30 days with {exe.name}; channel outflow {q[0]:.4g}")
 """

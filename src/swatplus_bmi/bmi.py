@@ -51,11 +51,11 @@ NO_LOCATION = {"lsu", "bsn", "pou"}
 # weather record variables, and the days from the coming day to the first record
 # SWAT+ hasn't read (precipitation is read a day ahead)
 WEATHER = {"atmosphere_water__precipitation_leq-volume_flux": 2,
-           "atmosphere_bottom_air__max_of_temperature": 1,
-           "atmosphere_bottom_air__min_of_temperature": 1,
+           "atmosphere_bottom_air__diurnal_max_of_temperature": 1,
+           "atmosphere_bottom_air__diurnal_min_of_temperature": 1,
            "land_surface_radiation~incoming~shortwave__energy_flux": 1,
            "atmosphere_bottom_air_water~vapor__relative_saturation": 1,
-           "atmosphere_bottom_air_flow__speed": 1}
+           "atmosphere_bottom_air_flow__reference_height_speed": 1}
 
 
 def sources_hash() -> str:
@@ -133,7 +133,7 @@ class SwatPlusBmi(Bmi):
         SWAT+ wouldn't make as asked is refused (``swatplus_bmi.calibration``).
 
         ``held_lateral`` is the lateral flow from a soil layer held below a
-        water table (``soil_layer__saturated_zone_flag``): ``"none"`` (the
+        water table (``soil_layer__sat-zone_flag``): ``"none"`` (the
         default) or ``"swat"``, the lateral flow SWAT+ computes for it.
 
         ``routing_fix = "muskingum_daily"`` turns on the fix for a SWAT+ 62.0.1 bug in
@@ -493,15 +493,15 @@ class SwatPlusBmi(Bmi):
             inds, src = inds[~same], src[~same]
         if not np.isfinite(src).all():
             raise ValueError(f"{name}: values must be finite numbers")
-        if (name == "point_source_water__volume_flow_rate" and np.any(src < 0)
+        if (name == "point-source_water__volume_flow_rate" and np.any(src < 0)
                 and not self._warned_diversion):
             self._warned_diversion = True
             warnings.warn(
                 "a negative point source is a diversion, and SWAT+ 62.0.1 doesn't limit it to the "
                 "water in the channel: when it is larger than the channel's other inflow, SWAT+ "
                 "records it in full but takes none of the excess, and the channel balance doesn't "
-                "close (see channel_water__volume_inflow_rate). For withdrawals limited to "
-                "the water available, set place_of_use_water__volume_demand_rate instead.",
+                "close (see channel_entrance_water_x-section__volume_flow_rate). For withdrawals limited to "
+                "the water available, set place-of-use_water__demand_volume_flow_rate instead.",
                 UserWarning, stacklevel=2)
         if len(inds) == n and (inds == np.arange(n)).all():
             self._x.set_all(name, src)

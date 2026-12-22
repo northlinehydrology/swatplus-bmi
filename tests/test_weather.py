@@ -18,11 +18,11 @@ from swatplus_bmi import ExchangeError, SwatPlusBmi
 from swatplus_bmi.project import write_weather
 
 P = "atmosphere_water__precipitation_leq-volume_flux"
-TX = "atmosphere_bottom_air__max_of_temperature"
-TN = "atmosphere_bottom_air__min_of_temperature"
+TX = "atmosphere_bottom_air__diurnal_max_of_temperature"
+TN = "atmosphere_bottom_air__diurnal_min_of_temperature"
 SR = "land_surface_radiation~incoming~shortwave__energy_flux"
 RH = "atmosphere_bottom_air_water~vapor__relative_saturation"
-WS = "atmosphere_bottom_air_flow__speed"
+WS = "atmosphere_bottom_air_flow__reference_height_speed"
 
 # each variable's file, the value's column after year and day, and SWAT+'s units per the variable's
 FILES = {P: ("Imsilpcp.pcp", 0, 86400000.0), TX: ("Imsiltmp.tmp", 0, 1.0),

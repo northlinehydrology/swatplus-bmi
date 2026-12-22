@@ -95,7 +95,7 @@ def test_the_reads_are_read_only_and_named_by_their_files():
     assert "hru_wb:perc" in names and "aquifer:rchrg" in names and "channel_sd:flo_out" in names
     assert not set(names) & set(m.get_input_var_names())
     assert m.get_var_units("hru_wb:perc") == "mm" and m.get_var_units("channel_sd:flo_out") == "m^3/s"
-    assert m.get_var_grid("hru_wb:perc") == m.get_var_grid("soil_water__percolation_rate")
+    assert m.get_var_grid("hru_wb:perc") == m.get_var_grid("soil_water__percolation_volume_flux")
     assert np.isnan(m.get_value("hru_wb:perc", np.empty(1))).all()          # no day done yet
     m.update()
     with pytest.raises(ValueError, match="output only"):
@@ -125,5 +125,5 @@ def test_a_skipped_year_has_no_records():
         days += 1
         v = m.get_value("hru_wb:perc", np.empty(1))
         assert np.isnan(v).all() == (days <= 365)
-        assert np.isfinite(m.get_value("soil_water__percolation_rate", np.empty(1))).all()
+        assert np.isfinite(m.get_value("soil_water__percolation_volume_flux", np.empty(1))).all()
     m.finalize()

@@ -14,10 +14,10 @@ from conftest import CHECK, EXCHANGE, need, project
 from swatplus_bmi import ExchangeError, SwatPlusBmi
 from test_reading import daily_table
 
-QOUT = "channel_water__volume_outflow_rate"
-QIN = "channel_water__volume_inflow_rate"
+QOUT = "channel_exit_water_x-section__volume_flow_rate"
+QIN = "channel_entrance_water_x-section__volume_flow_rate"
 DEPTH = "channel_water__depth"
-GW = "channel_water__groundwater_volume_exchange_rate"
+GW = "channel_water__groundwater_exchange_volume_flow_rate"
 EPS = np.finfo(np.float32).eps
 
 

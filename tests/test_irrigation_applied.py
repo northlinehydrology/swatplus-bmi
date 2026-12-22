@@ -25,8 +25,8 @@ from test_reading import daily_table
 
 INF = "land_irrigation_water__infiltration_volume_flow_rate"
 RUN = "land_irrigation_water__runoff_volume_flow_rate"
-NO3 = "land_irrigation_water_no3__mass_flow_rate"
-SOLP = "land_irrigation_water_solp__mass_flow_rate"
+NO3 = "land_irrigation_water_nitrate-as-nitrogen__mass_flow_rate"
+SOLP = "land_irrigation_water_phosphorus~soluble__mass_flow_rate"
 ALL = (INF, RUN, NO3, SOLP)
 IRR = "land_irrigation_water__volume_flow_rate"     # 0.11: the day's irrigation, any source
 AREA = 10.0                                         # ha, Osu_1hru's HRU

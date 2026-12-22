@@ -548,7 +548,7 @@ def test_a_state_saved_by_0_20_loads_with_nothing_taken(tmp_path):
         n.initialize(str(project("Osu_1hru", f"Osu_1hru-st-020-{name}", daily=True, edit=from_source())))
         n.load_state(state)
         assert n.get_current_time() == 2000
-        assert n.get_value("channel_water__outflow_taken_volume_rate", np.empty(1))[0] == 0
+        assert n.get_value("channel_water__outflow_taken_volume_flow_rate", np.empty(1))[0] == 0
         n.update_until(n.get_end_time())
         n.finalize()
     assert differences(RUNS / "Osu_1hru-st-020-v12", RUNS / "Osu_1hru-st-020-v11") == []

@@ -30,7 +30,7 @@ from pathlib import Path
 import numpy as np
 
 DEFAULT_GET = ["soil_layer__temperature", "snowpack__liquid-equivalent_depth",
-               "soil_water__percolation_rate", "channel_water__volume_outflow_rate"]
+               "soil_water__percolation_volume_flux", "channel_exit_water_x-section__volume_flow_rate"]
 
 
 def main(argv=None) -> int:

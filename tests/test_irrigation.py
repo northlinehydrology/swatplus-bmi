@@ -26,7 +26,7 @@ def test_irrigation_read_is_swats():
     need(EXCHANGE)
     m = SwatPlusBmi()
     m.initialize(str(project("Osu_1hru", "Osu_1hru-irrigation", daily=True)))
-    assert m.get_var_grid(IRR) == m.get_var_grid("soil_water__percolation_rate")
+    assert m.get_var_grid(IRR) == m.get_var_grid("soil_water__percolation_volume_flux")
     assert m.get_var_units(IRR) == "m3 s-1"
     assert IRR in m.get_output_var_names() and IRR not in m.get_input_var_names()
     (h,) = m.get_grid_object_names(m.get_var_grid(IRR))
@@ -68,7 +68,7 @@ WCHA = "channel_water__irrigation_withdrawal_volume_flow_rate"
 WRES = "reservoir_water__irrigation_withdrawal_volume_flow_rate"
 WHRU = "land_irrigation_water__withdrawal_volume_flow_rate"
 VOL = "channel_water__volume"
-QOUT = "channel_water__volume_outflow_rate"
+QOUT = "channel_exit_water_x-section__volume_flow_rate"
 CH_WB = ("channel_sd:evap", "channel_sd:seep", "channel_sd:precip")   # m3 on the day
 AMOUNT = 1.0                                  # mm per action
 DEMAND = AMOUNT * 10.0 * 10.0                 # m3: mm x ha x 10
@@ -265,7 +265,7 @@ def test_a_reservoir_gives_what_the_hru_takes():
     RVOL = "reservoir_water__volume"
     m = SwatPlusBmi()
     m.initialize(str(project("Osu_1hru", "Osu_1hru-irr-res", edit=from_reservoir)))
-    flows = ["reservoir_water__volume_inflow_rate", "reservoir_water__volume_outflow_rate",
+    flows = ["reservoir_water~incoming__volume_flow_rate", "reservoir_water~outgoing__volume_flow_rate",
              "reservoir_water__precipitation_volume_flow_rate", "reservoir_water__evaporation_volume_flow_rate",
              "reservoir_water__seepage_volume_flow_rate"]
     rows = []

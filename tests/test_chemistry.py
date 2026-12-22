@@ -17,26 +17,37 @@ from swatplus_bmi import ExchangeError, SwatPlusBmi
 from test_reading import daily_table
 from test_setting import add_point_source
 
-GW = "channel_water__groundwater_volume_exchange_rate"
-PS = "point_source_water__volume_flow_rate"
+GW = "channel_water__groundwater_exchange_volume_flow_rate"
+PS = "point-source_water__volume_flow_rate"
 NUTRIENTS = ("no3", "solp")
 NO3_KG_DAY, SOLP_KG_DAY = 1.0, 0.1                      # the point source's steady loads
 
 
+# a species' or point source field's word in a BMI name (docs/standard-names.md), by SWAT+'s name for it
+WORD = {"so4": "sulfate", "ca": "calcium", "mg": "magnesium", "na": "sodium", "k": "potassium",
+        "cl": "chloride", "co3": "carbonate", "hco3": "bicarbonate",
+        "no3": "nitrate-as-nitrogen", "solp": "phosphorus~soluble",
+        "sed": "sediment", "orgn": "nitrogen~organic", "sedp": "phosphorus~organic",
+        "nh3": "ammonium-as-nitrogen", "no2": "nitrite-as-nitrogen", "chla": "chlorophyll-a",
+        "cbod": "carbonaceous-biochemical-oxygen-demand", "dox": "oxygen~dissolved",
+        "san": "sediment_sand", "sil": "sediment_silt", "cla": "sediment_clay",
+        "sag": "sediment_aggregate~small", "lag": "sediment_aggregate~large", "grv": "sediment_gravel"}
+
+
 def conc(sp):
-    return f"channel_water_{sp}__mass_concentration"
+    return f"channel_water_{WORD[sp]}__mass_concentration"
 
 
 def exch(sp):
-    return f"channel_water_{sp}__groundwater_mass_exchange_rate"
+    return f"channel_water_{WORD[sp]}__groundwater_exchange_mass_flow_rate"
 
 
 def rchg(sp):
-    return f"aquifer_water_{sp}__recharge_mass_rate"
+    return f"soil_water_sat-zone_top_{WORD[sp]}__recharge_mass_flow_rate"
 
 
 def load(sp):
-    return f"point_source_water_{sp}__mass_flow_rate"
+    return f"point-source_water_{WORD[sp]}__mass_flow_rate"
 
 
 def with_nutrients(run):
@@ -97,11 +108,13 @@ def test_the_species_are_in_the_catalog():
     # irrigation's (test_irrigation_applied.py), the plant and residue masses per area
     # (test_soil_cover.py), a point source's other fields (test_point_source_loads.py) and a
     # channel's sediment budget (test_channel_sediment.py) are fixed
+    from test_channel_sediment import BUDGET
     from test_point_source_loads import FIELDS
     chem = [v for v in m.get_output_var_names()
-            if ("__mass" in v or "_mass_" in v) and not v.startswith(("soil_", "land_irrigation_"))
+            if ("__mass" in v or "_mass_" in v)
+            and not v.startswith(("soil_layer_", "soil_water_nitrate", "soil_water_phosphorus", "land_irrigation_"))
             and not v.endswith("__mass-per-area_density")
-            and v not in {load(f) for f in FIELDS} and not v.startswith("channel_water_sed__")]
+            and v not in {load(f) for f in FIELDS} and v not in BUDGET]
     assert len(chem) == 10
     m.finalize()
 
@@ -334,7 +347,7 @@ def test_the_salt_ions_are_in_the_catalog():
     names = m.get_output_var_names()
     sp = [n[len("channel_water_"):-len("__mass_concentration")] for n in names
           if n.endswith("__mass_concentration")]
-    assert sp == list(SALTS) + list(NUTRIENTS)               # the salt module's order
+    assert sp == [WORD[s] for s in SALTS + NUTRIENTS]        # the salt module's order
     assert exch("cl") in m.get_input_var_names() and load("cl") not in names   # no point sources
     m.finalize()
 

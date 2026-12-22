@@ -3,7 +3,7 @@
 Besides its flow, nitrate, soluble P and salt, a daily recall record carries sediment and its
 size classes (metric tons), organic N and P, ammonia, nitrite, chlorophyll-a, CBOD and dissolved
 oxygen (kg), and a temperature SWAT+ never uses. Each of the masses is settable as
-``point_source_water_<field>__mass_flow_rate`` (kg s-1), put in the day's record SWAT+ reads it
+``point-source_water_<field>__mass_flow_rate`` (the field spelled out) (kg s-1), put in the day's record SWAT+ reads it
 from, under the rules of the nitrate load. Test project: Osu_1hru with its daily point source
 (test_setting) carrying a steady, nonzero value of every field.
 """
@@ -18,7 +18,7 @@ from test_faithful import monthly_point_source, short_point_source, started
 from test_reading import daily_table
 from test_setting import add_point_source
 
-PS = "point_source_water__volume_flow_rate"
+PS = "point-source_water__volume_flow_rate"
 # each field in the recall file's units (t or kg per day), and the steady value the test's
 # point source carries
 TONS = ("sed", "san", "sil", "cla", "sag", "lag", "grv")
@@ -69,8 +69,8 @@ def test_the_fields_are_in_the_catalog():
         assert m.get_var_type(name) == m.get_var_type(PS)
     # the temperature reaches nothing (sd_channel_control3 replaces an inflow's), so it isn't one
     names = m.get_output_var_names()
-    assert not [v for v in names if v.startswith("point_source_water_") and "temp" in v]
-    assert len([v for v in names if v.startswith("point_source_water_")]) == 1 + 2 + len(FIELDS)
+    assert not [v for v in names if v.startswith("point-source_water_") and "temp" in v]
+    assert len([v for v in names if v.startswith("point-source_water_")]) == 1 + 2 + len(FIELDS)
     m.finalize()
 
 

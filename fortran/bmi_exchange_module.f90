@@ -217,7 +217,7 @@
       real, dimension(:,:), allocatable :: rcm_flo
       logical, dimension(:,:), allocatable :: rcm_on
       !! the rest of a point source's daily record (recall(i)%hd, hyd_output), each a
-      !! point_source_water_<field>__mass_flow_rate: sediment and its size classes in metric
+      !! point-source_water_<field>__mass_flow_rate (<field> spelled out, rcf_word): sediment and its size classes in metric
       !! tons, the others in kg, as the recall file gives them. Its temperature is left
       !! out: sd_channel_control3 replaces an inflow's with one from the air (ht1%temp)
       !! and ch_temp mixes only tributary channels', so a set one would reach nothing
@@ -225,6 +225,11 @@
       character(len=4), dimension(n_rcf), parameter :: rcf_name = [character(len=4) ::       &
             "sed", "orgn", "sedp", "nh3", "no2", "chla", "cbod", "dox",                     &
             "san", "sil", "cla", "sag", "lag", "grv"]
+      character(len=40), dimension(n_rcf), parameter :: rcf_word = [character(len=40) ::     &
+            "sediment", "nitrogen~organic", "phosphorus~organic", "ammonium-as-nitrogen",     &
+            "nitrite-as-nitrogen", "chlorophyll-a", "carbonaceous-biochemical-oxygen-demand", &
+            "oxygen~dissolved", "sediment_sand", "sediment_silt", "sediment_clay",            &
+            "sediment_aggregate~small", "sediment_aggregate~large", "sediment_gravel"]
       logical, dimension(n_rcf), parameter :: rcf_tons = [.true., .false., .false., .false.,  &
             .false., .false., .false., .false., .true., .true., .true., .true., .true., .true.]
       !! by field and point source, t/day or kg/day: set for the next day
@@ -241,7 +246,7 @@
       real, dimension(:), allocatable :: hly_gw          !! mm/day     |groundwater into the soil layer set for the next day
       logical, dimension(:), allocatable :: hly_gw_on
       real, dimension(:), allocatable :: hly_gw_day      !! mm/day     |groundwater put into the soil layer the day just done
-      !! by nutrient (1 nitrate as N, 2 labile P) and layer, kg/day: mass with that groundwater
+      !! by nutrient (1 nitrate as N, 2 soluble P) and layer, kg/day: mass with that groundwater
       real, dimension(:,:), allocatable :: hly_gwm
       logical, dimension(:,:), allocatable :: hly_gwm_on
       real, dimension(:,:), allocatable :: hly_gwm_day
@@ -314,85 +319,85 @@
       !! the store, in kg, the rest kg s-1
       integer, parameter :: n_sbud = 10
       character(len=64), dimension(n_sbud), parameter :: sbud_name = [character(len=64) ::  &
-            "channel_water_sed__inflow_mass_rate",                                         &
-            "channel_water_sed__outflow_mass_rate",                                        &
-            "channel_water_sed__floodplain_deposition_mass_rate",                          &
-            "channel_water_sed__bed_deposition_mass_rate",                                 &
-            "channel_water_sed__bank_erosion_mass_rate",                                   &
-            "channel_water_sed__bed_erosion_mass_rate",                                    &
-            "channel_water_sed__seepage_mass_rate",                                        &
-            "channel_water_sed__outflow_taken_mass_rate",                                  &
-            "channel_water_sed__groundwater_mass_exchange_rate",                           &
-            "channel_water_sed__mass"]
+            "channel_entrance_water_x-section_sediment__mass_flow_rate",                    &
+            "channel_exit_water_x-section_sediment__mass_flow_rate",                        &
+            "channel_water_sediment__floodplain_deposition_mass_flow_rate",                 &
+            "channel_water_sediment__bed_deposition_mass_flow_rate",                        &
+            "channel_water_sediment__bank_erosion_mass_flow_rate",                          &
+            "channel_water_sediment__bed_erosion_mass_flow_rate",                           &
+            "channel_water_sediment__seepage_mass_flow_rate",                               &
+            "channel_water_sediment__outflow_taken_mass_flow_rate",                         &
+            "channel_water_sediment__groundwater_exchange_mass_flow_rate",                  &
+            "channel_water_sediment__mass"]
       integer, parameter :: nbase = 68
-      character(len=64), dimension(nbase), parameter :: base_name = [character(len=64) ::     &
-            "channel_water__volume_outflow_rate",                           &
-            "channel_water__volume",                                        &
-            "channel_water__volume_inflow_rate",                            &
-            "aquifer_water__volume",                                        &
-            "soil_water_table_surface__depth",                              &
-            "aquifer_water__volume_outflow_rate",                           &
-            "soil_water_table__recharge_rate",                              &
-            "point_source_water__volume_flow_rate",                         &
-            "place_of_use_water__volume_demand_rate",                       &
-            "place_of_use_water__volume_withdrawal_rate",                  &
-            "channel_water__depth",                                        &
-            "channel_water__groundwater_volume_exchange_rate",             &
-            "soil_layer__temperature",                                     &
-            "snowpack__liquid-equivalent_depth",                           &
-            "soil_water__percolation_rate",                                &
-            "land_surface__evapotranspiration_rate",                       &
-            "land_surface__potential_evapotranspiration_rate",             &
-            "soil_water__depth",                                           &
-            "atmosphere_water__precipitation_leq-volume_flux",             &
-            "atmosphere_bottom_air__max_of_temperature",                   &
-            "atmosphere_bottom_air__min_of_temperature",                   &
-            "land_surface_radiation~incoming~shortwave__energy_flux",      &
-            "atmosphere_bottom_air_water~vapor__relative_saturation",      &
-            "atmosphere_bottom_air_flow__speed",                           &
-            "soil_layer_water__groundwater_inflow_rate",                   &
-            "soil_water__groundwater_inflow_rate",                         &
-            "soil_layer_bottom__depth",                                    &
-            "soil_layer__thickness",                                       &
-            "soil_layer_water__depth",                                     &
-            "soil_layer_water__wilting_point_depth",                       &
-            "soil_layer_water__field_capacity_depth",                      &
-            "soil_layer_water__saturation_depth",                          &
-            "soil_layer__saturated_hydraulic_conductivity",                &
-            "soil_layer_water_no3__groundwater_inflow_mass_rate",          &
-            "soil_layer_water_solp__groundwater_inflow_mass_rate",         &
-            "soil_water_no3__groundwater_inflow_mass_rate",                &
-            "soil_water_solp__groundwater_inflow_mass_rate",              &
-            "land_irrigation_water__volume_flow_rate",                    &
-            "reservoir_water__volume",                                     &
-            "reservoir_water_surface__area",                               &
-            "reservoir_water__volume_inflow_rate",                         &
-            "reservoir_water__volume_outflow_rate",                        &
-            "reservoir_water__precipitation_volume_flow_rate",             &
-            "reservoir_water__evaporation_volume_flow_rate",               &
-            "reservoir_water__seepage_volume_flow_rate",                   &
-            "reservoir_water__groundwater_volume_exchange_rate",           &
-            "channel_water__irrigation_withdrawal_volume_flow_rate",       &
-            "reservoir_water__irrigation_withdrawal_volume_flow_rate",     &
-            "land_irrigation_water__withdrawal_volume_flow_rate",           &
-            "land_irrigation_water__infiltration_volume_flow_rate",         &
-            "land_irrigation_water__runoff_volume_flow_rate",               &
-            "land_irrigation_water_no3__mass_flow_rate",                    &
-            "land_irrigation_water_solp__mass_flow_rate",                   &
-            "soil_surface_cover__mass-per-area_density",                    &
-            "land_vegetation__above-ground_mass-per-area_density",          &
-            "land_vegetation_leaf__mass-per-area_density",                  &
-            "land_surface_residue__mass-per-area_density",                  &
-            "soil_layer__saturated_zone_flag",                              &
-            "land_surface_water__saturation_excess_runoff_rate",            &
-            "soil_water__groundwater_inflow_not_taken_rate",                &
-            "land_surface_water__runoff_rate",                              &
-            "soil_water__lateral_flow_rate",                                &
-            "snowpack__melt_rate",                                          &
-            "channel_water__outflow_taken_fraction",                        &
-            "channel_water__outflow_taken_volume_rate",                     &
-            "channel_water__transmission_loss_volume_flow_rate",            &
-            "channel_water__floodplain_volume",                             &
+      character(len=80), dimension(nbase), parameter :: base_name = [character(len=80) ::     &
+            "channel_exit_water_x-section__volume_flow_rate",                               &
+            "channel_water__volume",                                                        &
+            "channel_entrance_water_x-section__volume_flow_rate",                           &
+            "aquifer_water__volume",                                                        &
+            "soil_water_sat-zone_top__depth",                                               &
+            "aquifer_water~outgoing__volume_flow_rate",                                     &
+            "soil_water_sat-zone_top__recharge_volume_flux",                                &
+            "point-source_water__volume_flow_rate",                                         &
+            "place-of-use_water__demand_volume_flow_rate",                                  &
+            "place-of-use_water__withdrawal_volume_flow_rate",                              &
+            "channel_water__depth",                                                         &
+            "channel_water__groundwater_exchange_volume_flow_rate",                         &
+            "soil_layer__temperature",                                                      &
+            "snowpack__liquid-equivalent_depth",                                            &
+            "soil_water__percolation_volume_flux",                                          &
+            "land_surface_water__evapotranspiration_volume_flux",                           &
+            "land_surface_water__potential_evapotranspiration_volume_flux",                 &
+            "soil_water__depth",                                                            &
+            "atmosphere_water__precipitation_leq-volume_flux",                              &
+            "atmosphere_bottom_air__diurnal_max_of_temperature",                            &
+            "atmosphere_bottom_air__diurnal_min_of_temperature",                            &
+            "land_surface_radiation~incoming~shortwave__energy_flux",                       &
+            "atmosphere_bottom_air_water~vapor__relative_saturation",                       &
+            "atmosphere_bottom_air_flow__reference_height_speed",                           &
+            "soil_layer_water__groundwater_inflow_volume_flux",                             &
+            "soil_water__groundwater_inflow_volume_flux",                                   &
+            "soil_layer_bottom__depth",                                                     &
+            "soil_layer__thickness",                                                        &
+            "soil_layer_water__depth",                                                      &
+            "soil_layer_water__wilting-point_depth",                                        &
+            "soil_layer_water__field-capacity_depth",                                       &
+            "soil_layer_water__saturated_depth",                                            &
+            "soil_layer__saturated_hydraulic_conductivity",                                 &
+            "soil_layer_water_nitrate-as-nitrogen__groundwater_inflow_mass_flow_rate",      &
+            "soil_layer_water_phosphorus~soluble__groundwater_inflow_mass_flow_rate",       &
+            "soil_water_nitrate-as-nitrogen__groundwater_inflow_mass_flow_rate",            &
+            "soil_water_phosphorus~soluble__groundwater_inflow_mass_flow_rate",             &
+            "land_irrigation_water__volume_flow_rate",                                      &
+            "reservoir_water__volume",                                                      &
+            "reservoir_water_surface__area",                                                &
+            "reservoir_water~incoming__volume_flow_rate",                                   &
+            "reservoir_water~outgoing__volume_flow_rate",                                   &
+            "reservoir_water__precipitation_volume_flow_rate",                              &
+            "reservoir_water__evaporation_volume_flow_rate",                                &
+            "reservoir_water__seepage_volume_flow_rate",                                    &
+            "reservoir_water__groundwater_exchange_volume_flow_rate",                       &
+            "channel_water__irrigation_withdrawal_volume_flow_rate",                        &
+            "reservoir_water__irrigation_withdrawal_volume_flow_rate",                      &
+            "land_irrigation_water__withdrawal_volume_flow_rate",                           &
+            "land_irrigation_water__infiltration_volume_flow_rate",                         &
+            "land_irrigation_water__runoff_volume_flow_rate",                               &
+            "land_irrigation_water_nitrate-as-nitrogen__mass_flow_rate",                    &
+            "land_irrigation_water_phosphorus~soluble__mass_flow_rate",                     &
+            "soil_surface_cover__mass-per-area_density",                                    &
+            "land_vegetation__above-ground_mass-per-area_density",                          &
+            "land_vegetation_leaf__mass-per-area_density",                                  &
+            "land_surface_residue__mass-per-area_density",                                  &
+            "soil_layer__sat-zone_flag",                                                    &
+            "land_surface_water__saturation-excess_runoff_volume_flux",                     &
+            "soil_water__rejected_groundwater_inflow_volume_flux",                          &
+            "land_surface_water__runoff_volume_flux",                                       &
+            "soil_water__lateral_flow_volume_flux",                                         &
+            "snowpack__melt_volume_flux",                                                   &
+            "channel_water__outflow_taken_fraction",                                        &
+            "channel_water__outflow_taken_volume_flow_rate",                                &
+            "channel_water__transmission_loss_volume_flow_rate",                            &
+            "channel_floodplain_water__volume",                                             &
             "channel_water__diversion_volume_flow_rate"]
       character(len=8), dimension(nbase), parameter :: base_grid = [character(len=8) ::      &
             "cha", "cha", "cha", "aqu", "aqu", "aqu", "aqu", "rec", "pou", "pou",    &
@@ -421,15 +426,15 @@
             "out", "out", "out", "in", "in", "in", "in",                             &
             "in", "out", "out", "out", "in", "out", "out",                           &
             "out", "out", "out", "in", "out", "out", "out", "out"]
-      !! chemistry families: <prefix><species><suffix>
+      !! chemistry families: <prefix><species><suffix>, the species spelled out (sp_word)
       integer, parameter :: fam_conc = 1, fam_exch = 2, fam_rchg = 3, fam_load = 4, fam_take = 5
       integer, parameter :: n_fam = 5
       character(len=24), dimension(n_fam), parameter :: fam_prefix = [character(len=24) ::  &
-            "channel_water_", "channel_water_", "aquifer_water_", "point_source_water_",     &
+            "channel_water_", "channel_water_", "soil_water_sat-zone_top_", "point-source_water_", &
             "channel_water_"]
       character(len=40), dimension(n_fam), parameter :: fam_suffix = [character(len=40) ::  &
-            "__mass_concentration", "__groundwater_mass_exchange_rate",                    &
-            "__recharge_mass_rate", "__mass_flow_rate", "__outflow_taken_mass_rate"]
+            "__mass_concentration", "__groundwater_exchange_mass_flow_rate",               &
+            "__recharge_mass_flow_rate", "__mass_flow_rate", "__outflow_taken_mass_flow_rate"]
       character(len=8), dimension(n_fam), parameter :: fam_grid = [character(len=8) ::      &
             "cha", "cha", "aqu", "rec", "cha"]
       character(len=8), dimension(n_fam), parameter :: fam_units = [character(len=8) ::     &
@@ -688,7 +693,7 @@
       do f = 1, n_fam
         do k = 1, n_sp
           iv = iv + 1
-          var_name(iv) = trim(fam_prefix(f)) // trim(sp_name(k)) // trim(fam_suffix(f))
+          var_name(iv) = trim(fam_prefix(f)) // sp_word(sp_name(k)) // trim(fam_suffix(f))
           var_grid(iv) = fam_grid(f)
           var_units(iv) = fam_units(f)
           var_role(iv) = fam_role(f)
@@ -707,7 +712,7 @@
       iv = iv + n_gen
       do k = 1, n_rcf
         iv = iv + 1
-        var_name(iv) = "point_source_water_" // trim(rcf_name(k)) // "__mass_flow_rate"
+        var_name(iv) = "point-source_water_" // trim(rcf_word(k)) // "__mass_flow_rate"
         var_grid(iv) = "rec"
         var_units(iv) = "kg s-1"
         var_role(iv) = "in"
@@ -742,7 +747,7 @@
       var_units(iv) = "m"
       var_role(iv) = "out"
       iv = iv + 1
-      var_name(iv) = "land_surface_water__effective_precipitation_rate"
+      var_name(iv) = "land_surface_water__effective_precipitation_volume_flux"
       var_grid(iv) = "hru"
       var_units(iv) = "m s-1"
       var_role(iv) = "out"
@@ -1449,7 +1454,7 @@
       subroutine exch_hru_gwsoil_mass (j, k)
 
 !!    called at the top of nut_nlch (k = 1, nitrate) and nut_solp (k = 2,
-!!    labile phosphorus), right after gwflow adds what its groundwater
+!!    soluble phosphorus), right after gwflow adds what its groundwater
 !!    brings to the soil: adds the mass set with the day's groundwater to
 !!    each of the HRU's layers and counts it as SWAT+ counts gwflow's
 !!    (gwsoiln, gwsoilp, printed in hru_nb)
@@ -1459,7 +1464,7 @@
       use hru_module, only : hru, gwsoiln, gwsoilp
 
       integer, intent(in) :: j                            !HRU number
-      integer, intent(in) :: k                            !1 nitrate, 2 labile P
+      integer, intent(in) :: k                            !1 nitrate, 2 soluble P
       integer :: ly = 0
       integer :: i = 0
       real :: add = 0.                                    !kg/ha
@@ -2711,7 +2716,7 @@
 
       select case (name)
 
-      case ("channel_water__volume_outflow_rate")
+      case ("channel_exit_water_x-section__volume_flow_rate")
         allocate (val(sp_ob%chandeg), source = 0.d0)
         do i = 1, sp_ob%chandeg
           iob = sp_ob1%chandeg + i - 1
@@ -2725,7 +2730,7 @@
           val(i) = ch_stor(ob(iob)%num)%flo               !m3
         end do
 
-      case ("channel_water__volume_inflow_rate")
+      case ("channel_entrance_water_x-section__volume_flow_rate")
         !! net inflow; negative when a point source diversion is larger than
         !! the other inflow, and SWAT+ then routes nothing
         allocate (val(sp_ob%chandeg), source = 0.d0)
@@ -2742,14 +2747,14 @@
           val(i) = rating_depth (ob(iob)%num, ch_out_d(ob(iob)%num)%flo)
         end do
 
-      case ("channel_water__groundwater_volume_exchange_rate")
+      case ("channel_water__groundwater_exchange_volume_flow_rate")
         !! what was exchanged on the day just done, positive into the channel
         allocate (val(sp_ob%chandeg), source = 0.d0)
         do i = 1, sp_ob%chandeg
           val(i) = chx_day(i) / 86400.d0                  !m3 -> m3/s
         end do
 
-      case ("channel_water__outflow_taken_volume_rate")
+      case ("channel_water__outflow_taken_volume_flow_rate")
         !! what a set share took out of the day just done's outflow
         allocate (val(sp_ob%chandeg), source = 0.d0)
         do i = 1, sp_ob%chandeg
@@ -2766,7 +2771,7 @@
           val(i) = ch_fp_wb(ob(iob)%num)%tl / 86400.d0    !m3 -> m3/s
         end do
 
-      case ("channel_water__floodplain_volume")
+      case ("channel_floodplain_water__volume")
         !! the water on the channel's floodplain at the end of the day just done (fp_stor; the
         !! channel's own is channel_water__volume)
         allocate (val(sp_ob%chandeg), source = 0.d0)
@@ -2799,7 +2804,7 @@
           val(i) = soil(hly_hru(i))%phys(hly_lay(i))%tmp   !deg C
         end do
 
-      case ("soil_layer_water__groundwater_inflow_rate")
+      case ("soil_layer_water__groundwater_inflow_volume_flux")
         !! what went into each HRU soil layer on the day just done
         allocate (val(n_hly), source = 0.d0)
         do i = 1, n_hly
@@ -2807,8 +2812,8 @@
         end do
 
       case ("soil_layer_bottom__depth", "soil_layer__thickness", "soil_layer_water__depth",           &
-            "soil_layer_water__wilting_point_depth", "soil_layer_water__field_capacity_depth",       &
-            "soil_layer_water__saturation_depth", "soil_layer__saturated_hydraulic_conductivity")
+            "soil_layer_water__wilting-point_depth", "soil_layer_water__field-capacity_depth",       &
+            "soil_layer_water__saturated_depth", "soil_layer__saturated_hydraulic_conductivity")
         !! each HRU soil layer as SWAT+ keeps it at the end of the day just done; the water
         !! depths are above the wilting point, as SWAT+ counts them (st, fc, ul), but wpmm
         allocate (val(n_hly), source = 0.d0)
@@ -2818,36 +2823,38 @@
           case ("soil_layer_bottom__depth");               val(i) = ly%d / 1000.d0      !mm -> m
           case ("soil_layer__thickness");                  val(i) = ly%thick / 1000.d0
           case ("soil_layer_water__depth");                val(i) = ly%st / 1000.d0
-          case ("soil_layer_water__wilting_point_depth");  val(i) = ly%wpmm / 1000.d0
-          case ("soil_layer_water__field_capacity_depth"); val(i) = ly%fc / 1000.d0
-          case ("soil_layer_water__saturation_depth");     val(i) = ly%ul / 1000.d0
+          case ("soil_layer_water__wilting-point_depth");  val(i) = ly%wpmm / 1000.d0
+          case ("soil_layer_water__field-capacity_depth"); val(i) = ly%fc / 1000.d0
+          case ("soil_layer_water__saturated_depth");      val(i) = ly%ul / 1000.d0
           case default;                                    val(i) = ly%k / 3600000.d0   !mm/hr -> m/s
           end select
           end associate
         end do
 
-      case ("soil_layer_water_no3__groundwater_inflow_mass_rate", "soil_layer_water_solp__groundwater_inflow_mass_rate")
+      case ("soil_layer_water_nitrate-as-nitrogen__groundwater_inflow_mass_flow_rate",                     &
+            "soil_layer_water_phosphorus~soluble__groundwater_inflow_mass_flow_rate")
         !! the mass that went into each HRU soil layer with the day's groundwater
         k = 1
-        if (name(18:21) == "solp") k = 2
+        if (index(name, "phosphorus~soluble") > 0) k = 2
         allocate (val(n_hly), source = 0.d0)
         do i = 1, n_hly
           val(i) = hly_gwm_day(k,i) / 86400.d0             !kg/day -> kg/s
         end do
 
-      case ("soil_water_no3__groundwater_inflow_mass_rate", "soil_water_solp__groundwater_inflow_mass_rate")
-        !! the day's nitrate or labile P into the soil profile with groundwater, gwflow's and set
+      case ("soil_water_nitrate-as-nitrogen__groundwater_inflow_mass_flow_rate",                           &
+            "soil_water_phosphorus~soluble__groundwater_inflow_mass_flow_rate")
+        !! the day's nitrate or soluble P into the soil profile with groundwater, gwflow's and set
         allocate (val(sp_ob%hru), source = 0.d0)
         do i = 1, sp_ob%hru
           iob = sp_ob1%hru + i - 1
-          if (name(12:14) == "no3") then
+          if (index(name, "nitrate-as-nitrogen") > 0) then
             val(i) = hnb_d(ob(iob)%num)%gwsoiln * hru(ob(iob)%num)%area_ha / 86400.d0   !kg/ha/day -> kg/s
           else
             val(i) = hnb_d(ob(iob)%num)%gwsoilp * hru(ob(iob)%num)%area_ha / 86400.d0
           end if
         end do
 
-      case ("soil_water__groundwater_inflow_rate")
+      case ("soil_water__groundwater_inflow_volume_flux")
         !! the day's groundwater into the soil profile, gwflow's and set (gwsoilq)
         allocate (val(sp_ob%hru), source = 0.d0)
         do i = 1, sp_ob%hru
@@ -2862,7 +2869,7 @@
           val(i) = hru(ob(iob)%num)%sno_mm / 1000.d0       !mm -> m
         end do
 
-      case ("soil_water__percolation_rate")
+      case ("soil_water__percolation_volume_flux")
         !! the day's water leaving the bottom of the soil profile (sepbtm)
         allocate (val(sp_ob%hru), source = 0.d0)
         do i = 1, sp_ob%hru
@@ -2870,21 +2877,21 @@
           val(i) = hwb_d(ob(iob)%num)%perc / 86400000.d0   !mm/day -> m/s
         end do
 
-      case ("land_surface__evapotranspiration_rate")
+      case ("land_surface_water__evapotranspiration_volume_flux")
         allocate (val(sp_ob%hru), source = 0.d0)
         do i = 1, sp_ob%hru
           iob = sp_ob1%hru + i - 1
           val(i) = hwb_d(ob(iob)%num)%et / 86400000.d0     !mm/day -> m/s
         end do
 
-      case ("land_surface__potential_evapotranspiration_rate")
+      case ("land_surface_water__potential_evapotranspiration_volume_flux")
         allocate (val(sp_ob%hru), source = 0.d0)
         do i = 1, sp_ob%hru
           iob = sp_ob1%hru + i - 1
           val(i) = hwb_d(ob(iob)%num)%pet / 86400000.d0    !mm/day -> m/s
         end do
 
-      case ("land_surface_water__runoff_rate")
+      case ("land_surface_water__runoff_volume_flux")
         !! the day's surface runoff generated on the HRU (qday, surq_gen): what hru_control
         !! sends to its outflow objects, before any routing unit or channel
         allocate (val(sp_ob%hru), source = 0.d0)
@@ -2893,7 +2900,7 @@
           val(i) = hwb_d(ob(iob)%num)%surq_gen / 86400000.d0 !mm/day -> m/s
         end do
 
-      case ("soil_water__lateral_flow_rate")
+      case ("soil_water__lateral_flow_volume_flux")
         !! the day's lateral flow out of the soil profile (latq)
         allocate (val(sp_ob%hru), source = 0.d0)
         do i = 1, sp_ob%hru
@@ -2901,12 +2908,15 @@
           val(i) = hwb_d(ob(iob)%num)%latq / 86400000.d0   !mm/day -> m/s
         end do
 
-      case ("channel_water_sed__inflow_mass_rate", "channel_water_sed__outflow_mass_rate",         &
-            "channel_water_sed__floodplain_deposition_mass_rate",                                 &
-            "channel_water_sed__bed_deposition_mass_rate", "channel_water_sed__bank_erosion_mass_rate", &
-            "channel_water_sed__bed_erosion_mass_rate", "channel_water_sed__seepage_mass_rate",    &
-            "channel_water_sed__outflow_taken_mass_rate",                                          &
-            "channel_water_sed__groundwater_mass_exchange_rate", "channel_water_sed__mass")
+      case ("channel_entrance_water_x-section_sediment__mass_flow_rate",                                   &
+            "channel_exit_water_x-section_sediment__mass_flow_rate",                                       &
+            "channel_water_sediment__floodplain_deposition_mass_flow_rate",                                &
+            "channel_water_sediment__bed_deposition_mass_flow_rate",                                       &
+            "channel_water_sediment__bank_erosion_mass_flow_rate",                                         &
+            "channel_water_sediment__bed_erosion_mass_flow_rate",                                          &
+            "channel_water_sediment__seepage_mass_flow_rate",                                              &
+            "channel_water_sediment__outflow_taken_mass_flow_rate",                                        &
+            "channel_water_sediment__groundwater_exchange_mass_flow_rate", "channel_water_sediment__mass")
         !! the channel's sediment budget for the day just done, as SWAT+ keeps it (ch_sed_bud,
         !! sd_chanbud_day.txt, set in sd_channel_control3; kept by exch_record), with what SWAT+'s seepage and the
         !! wrapper's outflow share and groundwater loss took (chs_seep, chs_take), t/day ->
@@ -2917,19 +2927,19 @@
           iob = sp_ob1%chandeg + i - 1
           k = ob(iob)%num
           select case (name)
-          case ("channel_water_sed__inflow_mass_rate");                val(i) = chs_bud(1,i)
-          case ("channel_water_sed__outflow_mass_rate");               val(i) = chs_bud(2,i)
-          case ("channel_water_sed__floodplain_deposition_mass_rate"); val(i) = chs_bud(3,i)
-          case ("channel_water_sed__bed_deposition_mass_rate");        val(i) = chs_bud(4,i)
-          case ("channel_water_sed__bank_erosion_mass_rate");          val(i) = chs_bud(5,i)
-          case ("channel_water_sed__bed_erosion_mass_rate");           val(i) = chs_bud(6,i)
-          case ("channel_water_sed__seepage_mass_rate");               val(i) = chs_seep(i)
-          case ("channel_water_sed__outflow_taken_mass_rate");         val(i) = chs_take(1,i)
-          case ("channel_water_sed__groundwater_mass_exchange_rate");  val(i) = - chs_take(2,i)
+          case ("channel_entrance_water_x-section_sediment__mass_flow_rate");    val(i) = chs_bud(1,i)
+          case ("channel_exit_water_x-section_sediment__mass_flow_rate");        val(i) = chs_bud(2,i)
+          case ("channel_water_sediment__floodplain_deposition_mass_flow_rate"); val(i) = chs_bud(3,i)
+          case ("channel_water_sediment__bed_deposition_mass_flow_rate");        val(i) = chs_bud(4,i)
+          case ("channel_water_sediment__bank_erosion_mass_flow_rate");          val(i) = chs_bud(5,i)
+          case ("channel_water_sediment__bed_erosion_mass_flow_rate");           val(i) = chs_bud(6,i)
+          case ("channel_water_sediment__seepage_mass_flow_rate");               val(i) = chs_seep(i)
+          case ("channel_water_sediment__outflow_taken_mass_flow_rate");         val(i) = chs_take(1,i)
+          case ("channel_water_sediment__groundwater_exchange_mass_flow_rate");  val(i) = - chs_take(2,i)
           case default;                                                val(i) = ch_stor(k)%sed + fp_stor(k)%sed
           end select
           val(i) = val(i) * 1000.d0                          !t -> kg
-          if (name /= "channel_water_sed__mass") val(i) = val(i) / 86400.d0   !kg/day -> kg/s
+          if (name /= "channel_water_sediment__mass") val(i) = val(i) / 86400.d0   !kg/day -> kg/s
         end do
 
       case ("land_surface_water__runoff_curve_number")
@@ -2948,7 +2958,7 @@
           val(i) = smx(ob(sp_ob1%hru + i - 1)%num) / 1000.d0       !mm -> m
         end do
 
-      case ("land_surface_water__effective_precipitation_rate")
+      case ("land_surface_water__effective_precipitation_volume_flux")
         !! the day's effective precipitation sq_volq took (precip_eff), at exch_hru_cn; NaN on a
         !! day surface didn't run (a wetland)
         allocate (val(sp_ob%hru), source = 0.d0)
@@ -2965,7 +2975,7 @@
           val(i) = hru(ob(iob)%num)%area_ha * 10000.d0     !ha -> m2
         end do
 
-      case ("snowpack__melt_rate")
+      case ("snowpack__melt_volume_flux")
         !! the day's snowmelt (snomlt), water equivalent
         allocate (val(sp_ob%hru), source = 0.d0)
         do i = 1, sp_ob%hru
@@ -2988,41 +2998,41 @@
           val(i) = 10.d0 * aqu_d(ob(iob)%num)%stor * ob(iob)%area_ha   !mm -> m3
         end do
 
-      case ("soil_water_table_surface__depth")
+      case ("soil_water_sat-zone_top__depth")
         allocate (val(sp_ob%aqu), source = 0.d0)
         do i = 1, sp_ob%aqu
           iob = sp_ob1%aqu + i - 1
           val(i) = aqu_d(ob(iob)%num)%dep_wt               !m
         end do
 
-      case ("aquifer_water__volume_outflow_rate")
+      case ("aquifer_water~outgoing__volume_flow_rate")
         allocate (val(sp_ob%aqu), source = 0.d0)
         do i = 1, sp_ob%aqu
           iob = sp_ob1%aqu + i - 1
           val(i) = ob(iob)%hd(1)%flo / 86400.d0            !m3 -> m3/s
         end do
 
-      case ("soil_water_table__recharge_rate")
+      case ("soil_water_sat-zone_top__recharge_volume_flux")
         allocate (val(sp_ob%aqu), source = 0.d0)
         do i = 1, sp_ob%aqu
           iob = sp_ob1%aqu + i - 1
           val(i) = aqu_d(ob(iob)%num)%rchrg / 86400000.d0   !mm/day -> m/s
         end do
 
-      case ("point_source_water__volume_flow_rate")
+      case ("point-source_water__volume_flow_rate")
         allocate (val(sp_ob%recall), source = 0.d0)
         do i = 1, sp_ob%recall
           iob = sp_ob1%recall + i - 1
           val(i) = ob(iob)%hd(1)%flo / 86400.d0            !m3 -> m3/s
         end do
 
-      case ("place_of_use_water__volume_demand_rate")
+      case ("place-of-use_water__demand_volume_flow_rate")
         allocate (val(db_mx%wallo_pou), source = 0.d0)
         do i = 1, db_mx%wallo_pou
           val(i) = pou_dmd_day(i) / 86400.d0               !m3 -> m3/s
         end do
 
-      case ("place_of_use_water__volume_withdrawal_rate")
+      case ("place-of-use_water__withdrawal_volume_flow_rate")
         allocate (val(db_mx%wallo_pou), source = 0.d0)
         do i = 1, db_mx%wallo_pou
           val(i) = pou_wdr_day(i) / 86400.d0               !m3 -> m3/s
@@ -3042,16 +3052,16 @@
           val(i) = res_wat_d(ob(sp_ob1%res + i - 1)%num)%area_ha * 10000.d0   !ha -> m2
         end do
 
-      case ("reservoir_water__volume_inflow_rate", "reservoir_water__volume_outflow_rate",       &
+      case ("reservoir_water~incoming__volume_flow_rate", "reservoir_water~outgoing__volume_flow_rate",       &
             "reservoir_water__precipitation_volume_flow_rate",                                    &
             "reservoir_water__evaporation_volume_flow_rate",                                      &
             "reservoir_water__seepage_volume_flow_rate",                                          &
-            "reservoir_water__groundwater_volume_exchange_rate")
+            "reservoir_water__groundwater_exchange_volume_flow_rate")
         !! the day just done, kept in exch_res; 0 on a day the reservoir wasn't built
         select case (name)
-        case ("reservoir_water__groundwater_volume_exchange_rate"); k = 1
-        case ("reservoir_water__volume_inflow_rate"); k = 2
-        case ("reservoir_water__volume_outflow_rate"); k = 3
+        case ("reservoir_water__groundwater_exchange_volume_flow_rate"); k = 1
+        case ("reservoir_water~incoming__volume_flow_rate"); k = 2
+        case ("reservoir_water~outgoing__volume_flow_rate"); k = 3
         case ("reservoir_water__precipitation_volume_flow_rate"); k = 4
         case ("reservoir_water__evaporation_volume_flow_rate"); k = 5
         case default; k = 6
@@ -3093,7 +3103,7 @@
         end do
 
       case ("land_irrigation_water__infiltration_volume_flow_rate", "land_irrigation_water__runoff_volume_flow_rate", &
-            "land_irrigation_water_no3__mass_flow_rate", "land_irrigation_water_solp__mass_flow_rate")
+            "land_irrigation_water_nitrate-as-nitrogen__mass_flow_rate", "land_irrigation_water_phosphorus~soluble__mass_flow_rate")
         !! the irrigation applied from outside on the day just done, as it went in (exch_hru_irr)
         k = ira_kind (name)
         allocate (val(sp_ob%hru), source = 0.d0)
@@ -3101,14 +3111,14 @@
           val(i) = ira_day(k, ob(sp_ob1%hru + i - 1)%num) / 86400.d0   !m3/day -> m3/s, kg/day -> kg/s
         end do
 
-      case ("soil_layer__saturated_zone_flag")
+      case ("soil_layer__sat-zone_flag")
         !! the HRU soil layers held below a water table (exch_hru_held), 1, the others 0
         allocate (val(n_hly), source = 0.d0)
         do i = 1, n_hly
           if (hly_held(i)) val(i) = 1.d0
         end do
 
-      case ("land_surface_water__saturation_excess_runoff_rate")
+      case ("land_surface_water__saturation-excess_runoff_volume_flux")
         !! the water swr_satexcess sent out of the top of the profile the day just done
         !! (exch_hru_satex), part of the surface runoff (or of a ponded HRU's water)
         allocate (val(sp_ob%hru), source = 0.d0)
@@ -3116,7 +3126,7 @@
           val(i) = sat_day(ob(sp_ob1%hru + i - 1)%num) / 86400000.d0   !mm/day -> m/s
         end do
 
-      case ("soil_water__groundwater_inflow_not_taken_rate")
+      case ("soil_water__rejected_groundwater_inflow_volume_flux")
         !! the groundwater set into the HRU's soil the day just done that didn't fit: every layer
         !! held and full (exch_hru_gwsoil); set less this is what went in
         allocate (val(sp_ob%hru), source = 0.d0)
@@ -3469,7 +3479,7 @@
 
       select case (name)
 
-      case ("point_source_water__volume_flow_rate")
+      case ("point-source_water__volume_flow_rate")
         call check_recall (i, msg)
         if (msg /= "") return
         irec = ob(sp_ob1%recall + i - 1)%num
@@ -3483,7 +3493,7 @@
           rec_flo_on(i) = .true.
         end if
 
-      case ("channel_water__groundwater_volume_exchange_rate")
+      case ("channel_water__groundwater_exchange_volume_flow_rate")
         call check_exchange (i, msg)
         if (msg /= "") return
         if (v <= 0.d0 .and. any(chm_on(:,i))) then
@@ -3508,7 +3518,7 @@
           chf_on(i) = .true.
         end if
 
-      case ("reservoir_water__groundwater_volume_exchange_rate")
+      case ("reservoir_water__groundwater_exchange_volume_flow_rate")
         if (i < 1 .or. i > sp_ob%res) then
           msg = "index out of range"
           return
@@ -3528,7 +3538,7 @@
           rsx_on(i) = .true.
         end if
 
-      case ("place_of_use_water__volume_demand_rate")
+      case ("place-of-use_water__demand_volume_flow_rate")
         if (i < 1 .or. i > db_mx%wallo_pou) then
           msg = "index out of range"
           return
@@ -3556,14 +3566,14 @@
           hly_on(i) = .true.
         end if
 
-      case ("soil_layer_water__groundwater_inflow_rate")
+      case ("soil_layer_water__groundwater_inflow_volume_flux")
         if (i < 1 .or. i > n_hly) then
           msg = "index out of range"
           return
         end if
         if (v < 0.d0) then
           msg = "groundwater into the soil can't be negative; water leaving the soil profile " //  &
-                "is percolation (soil_water__percolation_rate)"
+                "is percolation (soil_water__percolation_volume_flux)"
           return
         end if
         if (abs(v) * 86400000.d0 > huge(1.)) then
@@ -3579,7 +3589,8 @@
           hly_gw_on(i) = .true.
         end if
 
-      case ("soil_layer_water_no3__groundwater_inflow_mass_rate", "soil_layer_water_solp__groundwater_inflow_mass_rate")
+      case ("soil_layer_water_nitrate-as-nitrogen__groundwater_inflow_mass_flow_rate",                     &
+            "soil_layer_water_phosphorus~soluble__groundwater_inflow_mass_flow_rate")
         if (i < 1 .or. i > n_hly) then
           msg = "index out of range"
           return
@@ -3592,11 +3603,11 @@
         if (v == 0.d0 .and. .not. hly_gw_on(i)) return
         if (.not. hly_gw_on(i) .or. (v > 0.d0 .and. hly_gw(i) <= 0.)) then
           msg = "no groundwater is set into that layer for the next day; set " //                   &
-                "soil_layer_water__groundwater_inflow_rate first: the mass comes with the water"
+                "soil_layer_water__groundwater_inflow_volume_flux first: the mass comes with the water"
           return
         end if
         if (keep) then
-          if (name(18:21) == "solp") then
+          if (index(name, "phosphorus~soluble") > 0) then
             hly_gwm(2,i) = real(v * 86400.d0)             !kg/s -> kg/day
             hly_gwm_on(2,i) = .true.
           else
@@ -3606,10 +3617,10 @@
         end if
 
       case ("land_irrigation_water__infiltration_volume_flow_rate", "land_irrigation_water__runoff_volume_flow_rate", &
-            "land_irrigation_water_no3__mass_flow_rate", "land_irrigation_water_solp__mass_flow_rate")
+            "land_irrigation_water_nitrate-as-nitrogen__mass_flow_rate", "land_irrigation_water_phosphorus~soluble__mass_flow_rate")
         call take_irrigation (ira_kind(name), i, v, keep, msg)
 
-      case ("soil_layer__saturated_zone_flag")
+      case ("soil_layer__sat-zone_flag")
         if (i < 1 .or. i > n_hly) then
           msg = "index out of range"
           return
@@ -3787,7 +3798,7 @@
       select case (name)
       case ("land_irrigation_water__infiltration_volume_flow_rate"); ira_kind = 1
       case ("land_irrigation_water__runoff_volume_flow_rate");       ira_kind = 2
-      case ("land_irrigation_water_no3__mass_flow_rate");            ira_kind = 3
+      case ("land_irrigation_water_nitrate-as-nitrogen__mass_flow_rate");            ira_kind = 3
       case default;                                                  ira_kind = 4
       end select
 
@@ -3939,7 +3950,7 @@
       real(8), intent(in) :: v
       character(len=400) :: msg = ""
 
-      if (name == "soil_layer__saturated_zone_flag") then
+      if (name == "soil_layer__sat-zone_flag") then
         call take_value (name, i, v, .false., msg)
         if (msg == "") msg = held_order([i], [v])
         if (msg /= "") then
@@ -3998,7 +4009,7 @@
         call reply ("@error value " // itoa(bad) // ": " // trim(msg))
         return
       end if
-      if (name == "soil_layer__saturated_zone_flag") then
+      if (name == "soil_layer__sat-zone_flag") then
         msg = held_order(int(idx), val)
         if (msg /= "") then
           call reply ("@error " // trim(msg))
@@ -4302,6 +4313,31 @@
       end function slashed
 
 !!    --------------------------------------------------------------------
+!!    a species' word in a BMI name (CSDMS Standard Names): SWAT+'s salt ions
+!!    and its nitrate and soluble P spelled out; a salt the table doesn't know
+!!    keeps the name constituents.cs gives it
+      function sp_word (code) result (s)
+
+      character(len=*), intent(in) :: code
+      character(len=:), allocatable :: s
+
+      select case (trim(adjustl(code)))
+      case ("so4");  s = "sulfate"
+      case ("ca");   s = "calcium"
+      case ("mg");   s = "magnesium"
+      case ("na");   s = "sodium"
+      case ("k");    s = "potassium"
+      case ("cl");   s = "chloride"
+      case ("co3");  s = "carbonate"
+      case ("hco3"); s = "bicarbonate"
+      case ("no3");  s = "nitrate-as-nitrogen"
+      case ("solp"); s = "phosphorus~soluble"
+      case default;  s = trim(adjustl(code))
+      end select
+
+      end function sp_word
+
+!!    --------------------------------------------------------------------
       function itoa (i) result (s)
 
       integer, intent(in) :: i
@@ -4332,11 +4368,11 @@
 
       select case (name)
       case ("atmosphere_water__precipitation_leq-volume_flux"); wx_kind = 1
-      case ("atmosphere_bottom_air__max_of_temperature"); wx_kind = 2
-      case ("atmosphere_bottom_air__min_of_temperature"); wx_kind = 3
+      case ("atmosphere_bottom_air__diurnal_max_of_temperature"); wx_kind = 2
+      case ("atmosphere_bottom_air__diurnal_min_of_temperature"); wx_kind = 3
       case ("land_surface_radiation~incoming~shortwave__energy_flux"); wx_kind = 4
       case ("atmosphere_bottom_air_water~vapor__relative_saturation"); wx_kind = 5
-      case ("atmosphere_bottom_air_flow__speed"); wx_kind = 6
+      case ("atmosphere_bottom_air_flow__reference_height_speed"); wx_kind = 6
       case default; wx_kind = 0
       end select
 

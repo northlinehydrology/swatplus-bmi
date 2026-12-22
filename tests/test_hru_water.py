@@ -16,13 +16,13 @@ from conftest import EXCHANGE, need, project
 from swatplus_bmi import SwatPlusBmi
 from test_reading import daily_table
 
-PER_DAY = {"soil_water__percolation_rate": ("perc", 86400000.0),
-           "land_surface__evapotranspiration_rate": ("et", 86400000.0),
-           "land_surface__potential_evapotranspiration_rate": ("pet", 86400000.0),
+PER_DAY = {"soil_water__percolation_volume_flux": ("perc", 86400000.0),
+           "land_surface_water__evapotranspiration_volume_flux": ("et", 86400000.0),
+           "land_surface_water__potential_evapotranspiration_volume_flux": ("pet", 86400000.0),
            "soil_water__depth": ("sw_final", 1000.0),            # to SWAT+'s mm
-           "land_surface_water__runoff_rate": ("surq_gen", 86400000.0),
-           "soil_water__lateral_flow_rate": ("latq", 86400000.0),
-           "snowpack__melt_rate": ("snomlt", 86400000.0)}
+           "land_surface_water__runoff_volume_flux": ("surq_gen", 86400000.0),
+           "soil_water__lateral_flow_volume_flux": ("latq", 86400000.0),
+           "snowpack__melt_volume_flux": ("snomlt", 86400000.0)}
 
 
 def read_every_day(name, dest, **kw):
@@ -30,7 +30,7 @@ def read_every_day(name, dest, **kw):
     need(EXCHANGE)
     m = SwatPlusBmi()
     m.initialize(str(project(name, dest, daily=True, **kw)))
-    grid = m.get_var_grid("soil_water__percolation_rate")
+    grid = m.get_var_grid("soil_water__percolation_volume_flux")
     n = m.get_grid_size(grid)
     names = list(m.get_grid_object_names(grid))
     got = {v: [] for v in PER_DAY}
@@ -72,7 +72,7 @@ def test_new_reads_are_outputs_only():
     m = SwatPlusBmi()
     m.initialize(str(project("Osu_1hru", "Osu_1hru-hru-outputs-only", daily=True, years=(1990, 1990))))
     try:
-        for v in ("land_surface_water__runoff_rate", "soil_water__lateral_flow_rate", "snowpack__melt_rate"):
+        for v in ("land_surface_water__runoff_volume_flux", "soil_water__lateral_flow_volume_flux", "snowpack__melt_volume_flux"):
             assert v in m.get_output_var_names() and v not in m.get_input_var_names()
             assert m.get_var_units(v) == "m s-1"
     finally:

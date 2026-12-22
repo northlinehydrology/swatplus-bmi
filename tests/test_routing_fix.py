@@ -146,8 +146,8 @@ def test_on_is_stock_without_daily_muskingum(rte, step):
 
 # -- 3. on with daily Muskingum ---------------------------------------------------------------
 
-GW = "channel_water__groundwater_volume_exchange_rate"
-Q = "channel_water__volume_outflow_rate"
+GW = "channel_water__groundwater_exchange_volume_flow_rate"
+Q = "channel_exit_water_x-section__volume_flow_rate"
 PULSE = 1e6                     # m3, a day's gain into cha01
 
 

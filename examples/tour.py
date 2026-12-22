@@ -156,9 +156,9 @@ def _(mo):
 
 @app.cell
 def _(CHANNEL, SwatPlusBmi, new_run, np, time):
-    QOUT = "channel_water__volume_outflow_rate"        # m3/s
+    QOUT = "channel_exit_water_x-section__volume_flow_rate"        # m3/s
     VAQ = "aquifer_water__volume"                      # m3
-    DWT = "soil_water_table_surface__depth"            # m below surface
+    DWT = "soil_water_sat-zone_top__depth"            # m below surface
 
     _m = SwatPlusBmi()
     _m.initialize(str(new_run("stepped")))
@@ -235,8 +235,8 @@ def _(mo):
 
 @app.cell
 def _(QOUT, SwatPlusBmi, new_run, np, stepped):
-    DMD = "place_of_use_water__volume_demand_rate"        # m3/s, settable
-    WDR = "place_of_use_water__volume_withdrawal_rate"    # m3/s, what was actually taken
+    DMD = "place-of-use_water__demand_volume_flow_rate"        # m3/s, settable
+    WDR = "place-of-use_water__withdrawal_volume_flow_rate"    # m3/s, what was actually taken
     RATE = float(np.round(0.5 * np.median(stepped["q"]), 6))
 
     def run_user(name, rate=RATE, threshold=None):
@@ -408,12 +408,12 @@ def _(
     def drive(m, threshold):
         """Run the rest of the simulation with the curtailment rule (on yesterday's flow)."""
         q = np.empty(1, np.float32)
-        m.get_value("channel_water__volume_outflow_rate", q)   # yesterday's flow, wherever we start
+        m.get_value("channel_exit_water_x-section__volume_flow_rate", q)   # yesterday's flow, wherever we start
         while m.get_current_time() < m.get_end_time():
             if m.get_current_time() >= WARM_UP and q[0] < threshold:
                 m.set_value(DMD, np.array([0.0], np.float32))
             m.update()
-            m.get_value("channel_water__volume_outflow_rate", q)
+            m.get_value("channel_exit_water_x-section__volume_flow_rate", q)
         m.finalize()
 
     # every scenario from the start
@@ -515,7 +515,7 @@ def _(mo):
     - **Use water allocation for withdrawals, not negative point sources.** SWAT+ 62.0.1 doesn't
       limit a negative recall (a diversion) to the water in the channel. When it's larger than the
       other inflow, SWAT+ records the full diversion and takes none of the excess. The wrapper
-      warns, and `channel_water__volume_inflow_rate` shows it.
+      warns, and `channel_entrance_water_x-section__volume_flow_rate` shows it.
     - **Aquifer withdrawals in SWAT+ 62.0.1 deliver less than they remove** (a bug in
       `wallo_withdraw.f90`; the test suite documents it). The aquifer side is right; don't route
       the delivered water back through SWAT+ and expect it to balance.
@@ -530,7 +530,7 @@ def _(mo):
 
     Set `PROJECT` to your SWAT+ project folder and `CHANNEL` to a channel name from its
     `chandeg.con`. Replace `new_run`'s water user with your own water allocation, or drop it and
-    use `point_source_water__volume_flow_rate` for a discharge. Give the model's
+    use `point-source_water__volume_flow_rate` for a discharge. Give the model's
     `get_output_var_names()` a look for what it can read.
     """)
     return

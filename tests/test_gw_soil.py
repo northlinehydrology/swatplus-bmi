@@ -18,13 +18,13 @@ from conftest import CHECK, EXCHANGE, STOCK, differences, fresh, need, project, 
 from swatplus_bmi import ExchangeError, SwatPlusBmi
 from test_reading import daily_table
 
-GW = "soil_layer_water__groundwater_inflow_rate"
-GWH = "soil_water__groundwater_inflow_rate"
-PERC = "soil_water__percolation_rate"
-NO3, SOLP = ("soil_layer_water_no3__groundwater_inflow_mass_rate",
-             "soil_layer_water_solp__groundwater_inflow_mass_rate")
-NO3H, SOLPH = ("soil_water_no3__groundwater_inflow_mass_rate",
-               "soil_water_solp__groundwater_inflow_mass_rate")
+GW = "soil_layer_water__groundwater_inflow_volume_flux"
+GWH = "soil_water__groundwater_inflow_volume_flux"
+PERC = "soil_water__percolation_volume_flux"
+NO3, SOLP = ("soil_layer_water_nitrate-as-nitrogen__groundwater_inflow_mass_flow_rate",
+             "soil_layer_water_phosphorus~soluble__groundwater_inflow_mass_flow_rate")
+NO3H, SOLPH = ("soil_water_nitrate-as-nitrogen__groundwater_inflow_mass_flow_rate",
+               "soil_water_phosphorus~soluble__groundwater_inflow_mass_flow_rate")
 MM_DAY = 86_400_000.0          # m/s -> mm/day
 
 
@@ -196,7 +196,7 @@ def test_refusals_keep_nothing():
 
 
 def test_nitrate_and_phosphorus_come_with_the_water():
-    """Every fifth day of the first year, water and a different nitrate and labile P mass into
+    """Every fifth day of the first year, water and a different nitrate and soluble P mass into
     each layer. Read back as set, and printed (gwsoiln, gwsoilp in hru_nb, kg/ha) as SWAT+
     prints gwflow's; nothing on the other days."""
     need(EXCHANGE)
@@ -254,7 +254,7 @@ def test_a_mass_needs_the_water():
     need(EXCHANGE)
     m = started("gws-mass-refuse", 30)
     n = m.get_grid_size(m.get_var_grid(GW))
-    with pytest.raises(ExchangeError, match="set soil_layer_water__groundwater_inflow_rate first"):
+    with pytest.raises(ExchangeError, match="set soil_layer_water__groundwater_inflow_volume_flux first"):
         m.set_value(NO3, np.full(n, 1e-6))
     m.set_value(SOLP, np.zeros(n))                      # no mass: changes nothing, taken
     m.set_value_at_indices(GW, np.array([0]), np.array([1e-8]))
