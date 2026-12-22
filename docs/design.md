@@ -278,6 +278,14 @@ tests/test_standard_names.py against the registry pinned in tests/data.
 | `land_surface_water__runoff_curve_number_max_retention_depth` | hru | out | m | `smx(j)` (mm) | the retention at the curve number for dry conditions, 254 (100 / CN1 - 1) mm, as `curno` last set it; `sq_dailycn`'s retention is never more |
 | `land_surface_water__effective_precipitation_volume_flux` | hru | out | m s-1 | `precip_eff` (mm/day), kept at `exch_hru_cn` | the day's water the curve number splits (The curve number): rain and snowmelt less the canopy's catch, with run-on from upslope; NaN on a wetland |
 | `land_surface__land-use_index` | hru | in and out | 1 | `hru(j)%land_use_mgt` | the HRU's land use, its row in landuse.lum (1-based). A set runs SWAT+'s own `lu_change` at once, at the pause (The land use); read back at the same pause, it is the new row. Last in the catalog |
+| `land_vegetation__mass-per-area_density` | hru | out | kg m-2 | Σ `pl_mass(j)%tot(ipl)%m` (kg/ha) | the plants' whole mass, above ground and roots, summed over the community's plants as SWAT+ holds them at the read (The land use) |
+| `land_vegetation_nitrogen__mass-per-area_density` | hru | out | kg m-2 | Σ `pl_mass(j)%tot(ipl)%n` (kg/ha) | the plants' nitrogen, summed over the community's plants as SWAT+ holds them at the read (The land use) |
+| `land_vegetation_phosphorus__mass-per-area_density` | hru | out | kg m-2 | Σ `pl_mass(j)%tot(ipl)%p` (kg/ha) | the plants' phosphorus, summed over the community's plants as SWAT+ holds them at the read (The land use) |
+| `land_surface_residue_nitrogen__mass-per-area_density` | hru | out | kg m-2 | `pl_mass(j)%rsd_tot%n` (kg/ha) | the surface residue's nitrogen, summed over the community's plants as SWAT+ holds them at the read (The land use) |
+| `land_surface_residue_phosphorus__mass-per-area_density` | hru | out | kg m-2 | `pl_mass(j)%rsd_tot%p` (kg/ha) | the surface residue's phosphorus, summed over the community's plants as SWAT+ holds them at the read (The land use) |
+| `soil_residue__mass-per-area_density` | hru | out | kg m-2 | Σ `soil1(j)%pl(ipl)%rsd(k)%m` (kg/ha) | fresh residue in the soil layers, summed over the community's plants as SWAT+ holds them at the read (The land use) |
+| `soil_residue_nitrogen__mass-per-area_density` | hru | out | kg m-2 | Σ `soil1(j)%pl(ipl)%rsd(k)%n` (kg/ha) | its nitrogen, summed over the community's plants as SWAT+ holds them at the read (The land use) |
+| `soil_residue_phosphorus__mass-per-area_density` | hru | out | kg m-2 | Σ `soil1(j)%pl(ipl)%rsd(k)%p` (kg/ha) | its phosphorus, summed over the community's plants as SWAT+ holds them at the read (The land use) |
 | `soil_layer_water__groundwater_inflow_volume_flux` | hly | in and out | m s-1 | added to `soil(j)%phys(k)%st` (mm) and `gwsoilq(j)` | a flux for the next day, in before the day's surface runoff (Groundwater into the soil); with held layers, the HRU's set inflow fills them and only them (The water table); reading gives what went in on the day just done |
 | `soil_layer__sat-zone_flag` | hly | in and out | 1 | `hly_held` (the wrapper's) | 1 for a layer held below a water table, 0 if not: a state, kept until set again; a held layer can't be above one that isn't (The water table) |
 | `soil_water__rejected_groundwater_inflow_volume_flux` | hru | out | m s-1 | `nt_day` (the wrapper's, mm/day) | the groundwater set for the day that the held layers couldn't take (The water table); what was set is what went in plus this, to SWAT+'s 4-byte rounding |
@@ -1031,7 +1039,26 @@ after it. Between the two SWAT+ runs only manure allocation (`mallo_control`), w
 plants, and zeroes the day's irrigation and sediment budget, which a land use change doesn't touch.
 So with no manure allocation, a set at the pause of day D gives every output file byte for byte
 what a `scen_lu.dtl` change on day D gives stock SWAT+ (`tests/test_land_use_set.py`). A project
-with manure allocation is refused until that is tested.
+with manure allocation stays refused, for three reasons read in the 62.0.1 source: on the day of
+the change `mallo_control` would evaluate the HRU's manure demand on the old land use, where a
+table changes it first, which no set at a pause can reproduce without moving SWAT+'s day order;
+`mallo_control` itself reads `mallo%src(isrc)` with `isrc` still 0 in its first comparison and
+calls `actions` with the decision table's database number where `actions` indexes the HRU's own
+tables (`pcom(j)%dtbl`), which a land use change rebuilds; and no project that ships with SWAT+
+has a `manure_allo.mnu` to test the identity on.
+
+What a change drops. `plant_init` rebuilds the plant community and its pools: the plants
+(`pl_mass(j)%tot`), the surface residue (`pl_mass(j)%rsd_tot`, reset to the new community's
+`rsdin`) and each plant's fresh residue in the soil layers (`soil1(j)%pl(ipl)%rsd(k)`, the pool
+`cbn_rsd_decomp` decomposes), reallocated and so set to 0 by `organic_mass`'s default
+initialization. Eight reads give what was there, read before a set, and what is there, read after:
+the plants' whole mass, N and P, the surface residue's N and P, and the soil layers' residue, N and
+P, each summed over the plants as SWAT+ holds them at the read. The community sums SWAT+ keeps
+(`ab_gr_com`, `tot_com`) are made in `pl_community`, later in the HRU's day, so
+`land_vegetation__above-ground_mass-per-area_density` read just after a set is still the old
+community's; the eight are not. A land use with no plant community (`plnt_com` null, as `urbn_lum`)
+rebuilds nothing: `plant_init` sets the plant count to 0 and leaves the pools, which SWAT+ no longer
+reads, so the plants and soil layers' residue read 0 after the set and the surface residue is kept.
 
 Refused, with the value kept as it was: a value that isn't a row of landuse.lum; manure allocation;
 and a land use whose schedule has auto operations no HRU started with (Found in SWAT+ 62.0.1, item

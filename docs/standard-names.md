@@ -188,3 +188,11 @@ The generated reads, one per column of SWAT+'s daily output records (`hru_wb:per
 | `land_surface_water__runoff_curve_number_max_retention_depth` | out | m | new |  | `smx(j)` (mm) | the retention at the curve number for dry conditions | same |
 | `land_surface_water__effective_precipitation_volume_flux` | out | m s-1 | new |  | `precip_eff` (mm/day) | rain and snowmelt less the canopy's catch, with run-on, that the curve number splits | `land_surface_water__effective_precipitation_rate` |
 | `land_surface__land-use_index` | in and out | 1 | new |  | `hru(j)%land_use_mgt` | the HRU's land use, its row in landuse.lum; a set runs SWAT+'s `lu_change` | none (new) |
+| `land_vegetation__mass-per-area_density` | out | kg m-2 | new |  | Σ `pl_mass(j)%tot(ipl)%m` (kg/ha) | the plants' whole mass, above ground and roots, summed over the plants at the read | none (new) |
+| `land_vegetation_nitrogen__mass-per-area_density` | out | kg m-2 | new |  | Σ `pl_mass(j)%tot(ipl)%n` (kg/ha) | the plants' nitrogen, summed over the plants at the read | none (new) |
+| `land_vegetation_phosphorus__mass-per-area_density` | out | kg m-2 | new |  | Σ `pl_mass(j)%tot(ipl)%p` (kg/ha) | the plants' phosphorus, summed over the plants at the read | none (new) |
+| `land_surface_residue_nitrogen__mass-per-area_density` | out | kg m-2 | new |  | `pl_mass(j)%rsd_tot%n` (kg/ha) | the surface residue's nitrogen, summed over the plants at the read | none (new) |
+| `land_surface_residue_phosphorus__mass-per-area_density` | out | kg m-2 | new |  | `pl_mass(j)%rsd_tot%p` (kg/ha) | the surface residue's phosphorus, summed over the plants at the read | none (new) |
+| `soil_residue__mass-per-area_density` | out | kg m-2 | new |  | Σ `soil1(j)%pl(ipl)%rsd(k)%m` (kg/ha) | fresh residue in the soil layers, summed over the plants at the read | none (new) |
+| `soil_residue_nitrogen__mass-per-area_density` | out | kg m-2 | new |  | Σ `soil1(j)%pl(ipl)%rsd(k)%n` (kg/ha) | its nitrogen, summed over the plants at the read | none (new) |
+| `soil_residue_phosphorus__mass-per-area_density` | out | kg m-2 | new |  | Σ `soil1(j)%pl(ipl)%rsd(k)%p` (kg/ha) | its phosphorus, summed over the plants at the read | none (new) |

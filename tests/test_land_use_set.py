@@ -225,3 +225,40 @@ def test_a_set_runs_in_bounds():
     stock = table_run("lu-check-table")
     run = set_run("lu-check-set", exe=CHECK)
     assert outputs_differ(stock, run) == []
+
+
+MASS = ["land_vegetation__mass-per-area_density", "land_vegetation_nitrogen__mass-per-area_density",
+        "land_vegetation_phosphorus__mass-per-area_density",
+        "land_surface_residue_nitrogen__mass-per-area_density",
+        "land_surface_residue_phosphorus__mass-per-area_density", "soil_residue__mass-per-area_density",
+        "soil_residue_nitrogen__mass-per-area_density", "soil_residue_phosphorus__mass-per-area_density"]
+
+
+def test_the_mass_a_change_drops_is_read_before_and_after_the_set():
+    """The plants' whole mass and N and P, the surface residue's N and P and the residue in the
+    soil layers, read per plant, so they follow the set at once: plant_init zeroes the soil
+    layers' residue, resets the surface residue to the new community's rsdin (N 0.42 rsdin / 10,
+    P 0.42 rsdin / 100) and starts the plants from plant.ini."""
+    need(EXCHANGE)
+    m = SwatPlusBmi()
+    m.initialize(str(osu("lu-mass", unfired)))
+    for name in MASS:
+        assert name in m.get_output_var_names() and name not in m.get_input_var_names()
+        assert m.get_var_units(name) == "kg m-2"
+    lus = m.land_uses()
+    m.update_until(K)
+    before = {n: m.get_value(n, np.empty(1))[0] for n in MASS}
+    m.set_value(LU, np.array([lus.index("gras_lum") + 1.0]))
+    after = {n: m.get_value(n, np.empty(1))[0] for n in MASS}
+    m.finalize()
+    assert all(np.isfinite(v) and v >= 0 for v in [*before.values(), *after.values()])
+    # four years of rice leave residue in the soil layers, with its N and P; the change drops all of it
+    for n in MASS[5:]:
+        assert before[n] > 0 and after[n] == 0.0
+    # Osu's plant.ini starts gras_comm bare
+    for n in MASS[:3]:
+        assert after[n] == 0.0
+    # gras_comm's rsd_init is 10,000 kg/ha
+    rsdin = 10000.0
+    assert after[MASS[3]] == pytest.approx(0.42 * rsdin / 10 / 1e4, rel=1e-6)
+    assert after[MASS[4]] == pytest.approx(0.42 * rsdin / 100 / 1e4, rel=1e-6)

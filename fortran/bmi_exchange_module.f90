@@ -442,6 +442,15 @@
       character(len=3), dimension(n_fam), parameter :: fam_role = [character(len=3) ::      &
             "out", "in", "out", "in", "out"]
       integer :: nvar = 0
+      character(len=64), dimension(8), parameter :: mass_names = [character(len=64) ::        &
+            "land_vegetation__mass-per-area_density",                                       &
+            "land_vegetation_nitrogen__mass-per-area_density",                              &
+            "land_vegetation_phosphorus__mass-per-area_density",                            &
+            "land_surface_residue_nitrogen__mass-per-area_density",                         &
+            "land_surface_residue_phosphorus__mass-per-area_density",                       &
+            "soil_residue__mass-per-area_density",                                          &
+            "soil_residue_nitrogen__mass-per-area_density",                                 &
+            "soil_residue_phosphorus__mass-per-area_density"]
       character(len=80), dimension(:), allocatable :: var_name
       character(len=8), dimension(:), allocatable :: var_grid
       character(len=16), dimension(:), allocatable :: var_units
@@ -681,7 +690,7 @@
       allocate (rcf_flo(n_rcf, sp_ob%recall), source = 0.)
       allocate (rcf_on(n_rcf, sp_ob%recall), source = .false.)
 
-      nvar = nbase + n_fam * n_sp + n_gen + n_rcf + 1 + n_sbud + 4
+      nvar = nbase + n_fam * n_sp + n_gen + n_rcf + 1 + n_sbud + 4 + size(mass_names)
       allocate (var_name(nvar), var_grid(nvar), var_units(nvar), var_role(nvar))
       allocate (var_fam(nvar), source = 0)
       allocate (var_sp(nvar), source = 0)
@@ -758,6 +767,16 @@
       var_grid(iv) = "hru"
       var_units(iv) = "1"
       var_role(iv) = "in"
+      !! the plants' whole mass and N and P, and the residue's N and P on the surface and in the
+      !! soil layers, summed over the community's plants as SWAT+ holds them now (mass_value):
+      !! what a land use change drops
+      do k = 1, size(mass_names)
+        iv = iv + 1
+        var_name(iv) = mass_names(k)
+        var_grid(iv) = "hru"
+        var_units(iv) = "kg m-2"
+        var_role(iv) = "out"
+      end do
 
       call reply ("@hello swatplus-exchange " // itoa(protocol))
       call reply ("@model " // trim(adjustl(prog)))
@@ -1634,7 +1653,7 @@
 !!    why HRU j's land use can't be set to landuse.lum's row v, blank if it can. A row the
 !!    HRU already has is no change and passes. Refused: a value that isn't a row; a project
 !!    with manure allocation, whose mallo_control runs between the day's decision tables
-!!    and the pause, so a set there wouldn't be in a table's place (not tested); and a land
+!!    and the pause, so a set there can't be in a table's place (docs/design.md); and a land
 !!    use whose schedule has auto operations that no HRU started with, which stock SWAT+
 !!    62.0.1 can't run (docs/design.md, Found in SWAT+ 62.0.1, item 30)
 
@@ -1657,8 +1676,9 @@
       ilu = nint(v)
       if (ilu == hru(j)%land_use_mgt) return
       if (db_mx%mallo_db > 0) then
-        msg = "the project has manure allocation (manure.mal), which runs between the day's " //   &
-              "decision tables and the pause; a land use set there is not tested"
+        msg = "the project has manure allocation: its mallo_control runs after the day's " //     &
+              "decision tables and before the pause, so a set at the pause can't be in a table's " // &
+              "place (docs/design.md, The land use)"
         return
       end if
       isched = lum_str(ilu)%mgt_ops
@@ -1675,6 +1695,59 @@
 
       return
       end function lu_refused
+
+!!    --------------------------------------------------------------------
+      real(8) function mass_value (name, j)
+!!    one HRU's plant or residue mass (kg/ha), summed over its community's plants as SWAT+
+!!    holds them at the moment of the read: the plants' whole mass (pl_mass%tot, above ground
+!!    and roots) and its N and P, the surface residue's N and P (pl_mass%rsd_tot), and the
+!!    fresh residue in the soil layers (soil1%pl%rsd, the pool cbn_rsd_decomp decomposes),
+!!    its N and P. Read per plant, not the community sums (ab_gr_com, tot_com), which SWAT+
+!!    makes only in pl_community, so they follow a land use change at once.
+      use plant_module, only : pcom
+      use organic_mineral_mass_module, only : pl_mass, soil1
+      character(len=*), intent(in) :: name
+      integer, intent(in) :: j
+      integer :: ipl, k
+      real(8) :: m, n, p
+
+      mass_value = 0.d0
+      m = 0.d0; n = 0.d0; p = 0.d0
+      select case (name)
+      case ("land_vegetation__mass-per-area_density", "land_vegetation_nitrogen__mass-per-area_density", &
+            "land_vegetation_phosphorus__mass-per-area_density")
+        if (allocated(pl_mass(j)%tot)) then
+          do ipl = 1, min(pcom(j)%npl, size(pl_mass(j)%tot))
+            m = m + pl_mass(j)%tot(ipl)%m
+            n = n + pl_mass(j)%tot(ipl)%n
+            p = p + pl_mass(j)%tot(ipl)%p
+          end do
+        end if
+      case ("land_surface_residue_nitrogen__mass-per-area_density", &
+            "land_surface_residue_phosphorus__mass-per-area_density")
+        n = pl_mass(j)%rsd_tot%n
+        p = pl_mass(j)%rsd_tot%p
+      case default
+        if (allocated(soil1(j)%pl)) then
+          do ipl = 1, min(pcom(j)%npl, size(soil1(j)%pl))
+            if (.not. allocated(soil1(j)%pl(ipl)%rsd)) cycle
+            do k = 1, size(soil1(j)%pl(ipl)%rsd)
+              m = m + soil1(j)%pl(ipl)%rsd(k)%m
+              n = n + soil1(j)%pl(ipl)%rsd(k)%n
+              p = p + soil1(j)%pl(ipl)%rsd(k)%p
+            end do
+          end do
+        end if
+      end select
+      if (index(name, "_nitrogen__") > 0) then
+        mass_value = n
+      else if (index(name, "_phosphorus__") > 0) then
+        mass_value = p
+      else
+        mass_value = m
+      end if
+      return
+      end function mass_value
 
 !!    --------------------------------------------------------------------
       subroutine exch_lu_change (j, ilu)
@@ -3276,6 +3349,16 @@
           case default;                                                  val(i) = pl_mass(k)%rsd_tot%m
           end select
           val(i) = val(i) / 10000.d0                                   !kg/ha -> kg/m2
+        end do
+
+      case ("land_vegetation__mass-per-area_density", "land_vegetation_nitrogen__mass-per-area_density",     &
+            "land_vegetation_phosphorus__mass-per-area_density",                                           &
+            "land_surface_residue_nitrogen__mass-per-area_density",                                        &
+            "land_surface_residue_phosphorus__mass-per-area_density", "soil_residue__mass-per-area_density", &
+            "soil_residue_nitrogen__mass-per-area_density", "soil_residue_phosphorus__mass-per-area_density")
+        allocate (val(sp_ob%hru), source = 0.d0)
+        do i = 1, sp_ob%hru
+          val(i) = mass_value(name, ob(sp_ob1%hru + i - 1)%num) / 10000.d0   !kg/ha -> kg/m2
         end do
 
       case default
