@@ -233,6 +233,12 @@ class SwatPlusBmi(Bmi):
         """The folder SWAT+ runs in and writes its outputs to."""
         return self._x.run_dir
 
+    def land_uses(self) -> list[str]:
+        """The run's land uses in landuse.lum's order: ``land_surface__land-use_index`` is the
+        1-based position of an HRU's land use in this list."""
+        from .project import land_uses
+        return land_uses(self.run_dir)
+
     @property
     def settings(self) -> dict[str, str]:
         """The run settings SWAT+ is running with (``swatplus_bmi.settings``): the config's, or

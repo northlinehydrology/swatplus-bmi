@@ -119,6 +119,16 @@ def _cio(project: Path, key: str) -> list[str]:
     return []
 
 
+def land_uses(project: str | Path) -> list[str]:
+    """The project's land uses, in landuse.lum's order: row ``i`` (1-based) is the value
+    ``land_surface__land-use_index`` reads and sets for it. SWAT+ reads the file named on
+    file.cio's ``lum`` line, a title, a header, then one land use per line."""
+    project = Path(project)
+    name = (_cio(project, "lum") or ["landuse.lum"])[0]
+    lines = (project / name).read_text().splitlines()[2:]
+    return [line.split()[0] for line in lines if line.split()]
+
+
 def check_calibration(project: str | Path) -> list[str]:
     """Changes in calibration.cal that SWAT+ won't make, with no message.
 

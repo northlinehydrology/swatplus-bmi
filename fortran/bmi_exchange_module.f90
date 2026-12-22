@@ -681,7 +681,7 @@
       allocate (rcf_flo(n_rcf, sp_ob%recall), source = 0.)
       allocate (rcf_on(n_rcf, sp_ob%recall), source = .false.)
 
-      nvar = nbase + n_fam * n_sp + n_gen + n_rcf + 1 + n_sbud + 3
+      nvar = nbase + n_fam * n_sp + n_gen + n_rcf + 1 + n_sbud + 4
       allocate (var_name(nvar), var_grid(nvar), var_units(nvar), var_role(nvar))
       allocate (var_fam(nvar), source = 0)
       allocate (var_sp(nvar), source = 0)
@@ -751,6 +751,13 @@
       var_grid(iv) = "hru"
       var_units(iv) = "m s-1"
       var_role(iv) = "out"
+      !! each HRU's land use, landuse.lum's row (values_of); a set runs SWAT+'s own lu_change
+      !! (exch_lu_change), last for the same reason
+      iv = iv + 1
+      var_name(iv) = "land_surface__land-use_index"
+      var_grid(iv) = "hru"
+      var_units(iv) = "1"
+      var_role(iv) = "in"
 
       call reply ("@hello swatplus-exchange " // itoa(protocol))
       call reply ("@model " // trim(adjustl(prog)))
@@ -1620,6 +1627,109 @@
 
       return
       end subroutine exch_hru_cn
+
+!!    --------------------------------------------------------------------
+      function lu_refused (j, v) result (msg)
+
+!!    why HRU j's land use can't be set to landuse.lum's row v, blank if it can. A row the
+!!    HRU already has is no change and passes. Refused: a value that isn't a row; a project
+!!    with manure allocation, whose mallo_control runs between the day's decision tables
+!!    and the pause, so a set there wouldn't be in a table's place (not tested); and a land
+!!    use whose schedule has auto operations that no HRU started with, which stock SWAT+
+!!    62.0.1 can't run (docs/design.md, Found in SWAT+ 62.0.1, item 30)
+
+      use hru_module, only : hru
+      use maximum_data_module, only : db_mx
+      use landuse_data_module, only : lum, lum_str
+      use mgt_operations_module, only : sched
+
+      integer, intent(in) :: j
+      real(8), intent(in) :: v
+      character(len=400) :: msg
+      integer :: ilu = 0
+      integer :: isched = 0
+
+      msg = ""
+      if (.not. ieee_is_finite(v) .or. v /= anint(v) .or. v < 1.d0 .or. v > real(db_mx%landuse, 8)) then
+        msg = "a land use is a row of landuse.lum, 1 to " // itoa(db_mx%landuse)
+        return
+      end if
+      ilu = nint(v)
+      if (ilu == hru(j)%land_use_mgt) return
+      if (db_mx%mallo_db > 0) then
+        msg = "the project has manure allocation (manure.mal), which runs between the day's " //   &
+              "decision tables and the pause; a land use set there is not tested"
+        return
+      end if
+      isched = lum_str(ilu)%mgt_ops
+      if (isched > 0) then
+        if (sched(isched)%num_autos > 0) then
+          if (any(sched(isched)%num_db(1:sched(isched)%num_autos) == 0)) then
+            msg = "land use " // trim(lum(ilu)%name) // ": its schedule " //                    &
+                  trim(sched(isched)%name) // " has auto operations and no HRU started with " // &
+                  "it, which stock SWAT+ can't run (item 30); give an HRU that schedule from the start"
+            return
+          end if
+        end if
+      end if
+
+      return
+      end function lu_refused
+
+!!    --------------------------------------------------------------------
+      subroutine exch_lu_change (j, ilu)
+
+!!    HRU j's land use set to landuse.lum's row ilu at the pause: SWAT+'s own lu_change
+!!    action (actions.f90) on a one-row decision table, the same code a scenario table's
+!!    lu_change runs on its date, before the day's water allocation and command loop. A
+!!    table's change runs earlier in the day (time_control's conditional reset), but nothing
+!!    between there and the pause reads the land use except manure allocation, which is
+!!    refused (lu_refused); so the day's outputs are the table's, byte for byte. The pointer
+!!    d_tbl is put back as it was.
+
+      use conditional_module, only : decision_table, d_tbl
+      use landuse_data_module, only : lum
+
+      integer, intent(in) :: j
+      integer, intent(in) :: ilu
+      type (decision_table), target, save :: one
+      type (decision_table), pointer :: was
+      external :: actions
+
+      if (.not. allocated(one%act)) then
+        one%name = "swatplus_bmi_lu"
+        one%conds = 0
+        one%alts = 1
+        one%acts = 1
+        allocate (one%act(1))
+        allocate (one%lu_chg_mx(1), source = 0)
+        allocate (one%snow_chg_mx(1), source = 0)
+        allocate (one%act_outcomes(1, 1))
+        allocate (one%act_hit(1))
+        allocate (one%act_typ(1), source = 0)
+        allocate (one%act_app(1), source = 0)
+        allocate (one%con_act(1), source = 0)
+        one%act(1)%typ = "lu_change"
+        one%act(1)%ob = "hru"
+        one%act(1)%name = "lu"
+        one%act(1)%option = "null"
+        one%act(1)%const = 0.
+        one%act(1)%const2 = 1.
+        one%act_outcomes(1, 1) = "y"
+        one%act_hit(1) = "y"
+      end if
+      one%act(1)%ob_num = j
+      one%act(1)%file_pointer = lum(ilu)%name
+      one%act_typ(1) = ilu
+      one%lu_chg_mx(1) = 0
+
+      was => d_tbl
+      d_tbl => one
+      call actions (j, 0, 0)
+      d_tbl => was
+
+      return
+      end subroutine exch_lu_change
 
 !!    --------------------------------------------------------------------
       real function rating_depth (ich, flo_rate)
@@ -2975,6 +3085,15 @@
           val(i) = hru(ob(iob)%num)%area_ha * 10000.d0     !ha -> m2
         end do
 
+      case ("land_surface__land-use_index")
+        !! the HRU's land use now, landuse.lum's row (hru(j)%land_use_mgt): what it started
+        !! with, or what a decision table's lu_change or a set (exch_lu_change) made it
+        allocate (val(sp_ob%hru), source = 0.d0)
+        do i = 1, sp_ob%hru
+          iob = sp_ob1%hru + i - 1
+          val(i) = real(hru(ob(iob)%num)%land_use_mgt, 8)
+        end do
+
       case ("snowpack__melt_volume_flux")
         !! the day's snowmelt (snomlt), water equivalent
         allocate (val(sp_ob%hru), source = 0.d0)
@@ -3455,6 +3574,7 @@
       use hydrograph_module, only : sp_ob, sp_ob1, ob, recall
       use maximum_data_module, only : db_mx
       use basin_module, only : bsn_cc
+      use hru_module, only : hru
 
       character(len=*), intent(in) :: name
       integer, intent(in) :: i
@@ -3671,6 +3791,17 @@
           cn_set(ob(sp_ob1%hru + i - 1)%num) = real(v)
           cn_on(ob(sp_ob1%hru + i - 1)%num) = .true.
         end if
+
+      case ("land_surface__land-use_index")
+        if (i < 1 .or. i > sp_ob%hru) then
+          msg = "index out of range"
+          return
+        end if
+        msg = lu_refused (ob(sp_ob1%hru + i - 1)%num, v)
+        if (msg /= "") return
+        !! the row the HRU has is no change: nothing runs
+        if (keep .and. nint(v) /= hru(ob(sp_ob1%hru + i - 1)%num)%land_use_mgt)                &
+          call exch_lu_change (ob(sp_ob1%hru + i - 1)%num, nint(v))
 
       case default
         iv = var_index(name)
