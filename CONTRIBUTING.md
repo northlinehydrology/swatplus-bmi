@@ -31,7 +31,7 @@ from that.
    set by a hook right after SWAT+ computes it and before anything uses it (docs/design.md,
    Setting states). Mass goes in and out with its water: a mass set with a flux enters where
    SWAT+ takes that constituent in, and a flux that takes water takes its constituents at the
-   water's concentration, so mass balances close as the water's do. Storage, land use, soils and parameters stay scenario inputs. Nothing in
+   water's concentration, so mass balances close as the water's do. Storage, soils and parameters stay scenario inputs; an HRU's land use is set only through SWAT+'s own `lu_change` action. Nothing in
    the patch changes what SWAT+ computes; a set value is the caller's, and documented as such.
 4. **The patch stays small.** Changes to SWAT+'s own files go in `patches/<tag>/`, and as few as
    possible. Everything else goes in new files in `fortran/`.

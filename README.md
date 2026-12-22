@@ -544,6 +544,7 @@ without coordinates (rank 1; x and y are NaN).
 | `land_surface_water__runoff_curve_number` | HRUs | yes (the next day; not a wetland, not under Green-Ampt) | 1 | the day's curve number (`sq_dailycn.f90`), which the day's runoff takes: `cn` in `hru_wb_day.txt`; read after the day, the one used, NaN on a wetland |
 | `land_surface_water__runoff_curve_number_max_retention_depth` | HRUs | no | m | `smx`: the retention at the curve number for dry conditions (CN1), the most `sq_dailycn`'s retention can be |
 | `land_surface_water__effective_precipitation_volume_flux` | HRUs | no | m s-1 | `precip_eff`: the day's water the curve number splits, rain and snowmelt less the canopy's catch, with run-on from upslope; NaN on a wetland |
+| `land_surface__land-use_index` | HRUs | yes (at once, for the coming day) | 1 | the HRU's land use, its row in landuse.lum (1-based; `SwatPlusBmi.land_uses()` gives the names in that order). A set runs SWAT+'s own `lu_change` action at the pause, as a scenario decision table would on that day (The land use) |
 | `soil_layer_water__groundwater_inflow_volume_flux` | HRU soil layers | yes (the next day) | m s-1 | groundwater into the layer, where gwflow puts its own; read after the day, what went in |
 | `soil_water__groundwater_inflow_volume_flux` | HRUs | no | m s-1 | `gwsoilq` in `hru_wb_day.txt`: groundwater into the soil profile, gwflow's or set |
 | `soil_layer__sat-zone_flag` | HRU soil layers | yes (kept until set again) | 1 | 1 for a layer held below a water table: it doesn't drain, and the groundwater inflow goes only into held layers |
@@ -696,8 +697,9 @@ BMI 2.0 has no state functions. The wrapper adds `save_state`, `load_state`, `ge
   demand, a channel's groundwater exchange and the mass it carries, a share of a channel's
   outflow taken out of the network, soil layer temperature, the soil cover of soil evaporation
   and each HRU's daily curve number,
-  for the next day, and weather records ahead (Weather). Parameters change once, at
-  initialize (Parameters). Not storage, land use or soils; those are scenario inputs. Each
+  for the next day, and weather records ahead (Weather). An HRU's land use can be set,
+  which runs SWAT+'s own `lu_change` action (The land use). Parameters change once, at
+  initialize (Parameters). Not storage or soils; those are scenario inputs. Each
   settable state needs its own
   hook in the patch, at the point where SWAT+ has computed it and before anything uses it
   (docs/design.md, Setting states), so states are added one at a time, each with the same tests.

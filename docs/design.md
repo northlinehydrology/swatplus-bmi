@@ -276,7 +276,8 @@ tests/test_standard_names.py against the registry pinned in tests/data.
 | `land_surface_residue__mass-per-area_density` | hru | out | kg m-2 | `pl_mass(j)%rsd_tot%m` (kg/ha) | the surface residue, `residue` in `hru_pw_day.txt` (but on December 31: the read is after the end-of-year processing) |
 | `land_surface_water__runoff_curve_number` | hru | in and out | 1 | replaces `cnday(j)` after `sq_dailycn` (`exch_hru_cn`) | a state for the next day (The curve number); reading gives the curve number the day's runoff took, set or SWAT+'s own, `cn` in `hru_wb_day.txt`; NaN on a wetland. Last in the catalog but one (0.24.0) |
 | `land_surface_water__runoff_curve_number_max_retention_depth` | hru | out | m | `smx(j)` (mm) | the retention at the curve number for dry conditions, 254 (100 / CN1 - 1) mm, as `curno` last set it; `sq_dailycn`'s retention is never more |
-| `land_surface_water__effective_precipitation_volume_flux` | hru | out | m s-1 | `precip_eff` (mm/day), kept at `exch_hru_cn` | the day's water the curve number splits (The curve number): rain and snowmelt less the canopy's catch, with run-on from upslope; NaN on a wetland. Last in the catalog |
+| `land_surface_water__effective_precipitation_volume_flux` | hru | out | m s-1 | `precip_eff` (mm/day), kept at `exch_hru_cn` | the day's water the curve number splits (The curve number): rain and snowmelt less the canopy's catch, with run-on from upslope; NaN on a wetland |
+| `land_surface__land-use_index` | hru | in and out | 1 | `hru(j)%land_use_mgt` | the HRU's land use, its row in landuse.lum (1-based). A set runs SWAT+'s own `lu_change` at once, at the pause (The land use); read back at the same pause, it is the new row. Last in the catalog |
 | `soil_layer_water__groundwater_inflow_volume_flux` | hly | in and out | m s-1 | added to `soil(j)%phys(k)%st` (mm) and `gwsoilq(j)` | a flux for the next day, in before the day's surface runoff (Groundwater into the soil); with held layers, the HRU's set inflow fills them and only them (The water table); reading gives what went in on the day just done |
 | `soil_layer__sat-zone_flag` | hly | in and out | 1 | `hly_held` (the wrapper's) | 1 for a layer held below a water table, 0 if not: a state, kept until set again; a held layer can't be above one that isn't (The water table) |
 | `soil_water__rejected_groundwater_inflow_volume_flux` | hru | out | m s-1 | `nt_day` (the wrapper's, mm/day) | the groundwater set for the day that the held layers couldn't take (The water table); what was set is what went in plus this, to SWAT+'s 4-byte rounding |
@@ -1009,6 +1010,41 @@ and a set saved or branched before its day goes in after. Saved states
 carry what is set and the day's curve number and effective precipitation
 (`SWXSTATE-15`); a state
 saved by 0.23 loads with none set.
+
+### The land use
+
+`land_surface__land-use_index` is an HRU's land use as its row in landuse.lum (`hru(j)%land_use_mgt`,
+1-based, in the file's order; `SwatPlusBmi.land_uses()` gives the names). Setting it to another row
+runs SWAT+'s own land use change at once, at the pause (`exch_lu_change`): the wrapper holds a
+decision table of one row, an `lu_change` action on that HRU to that land use, points SWAT+'s
+`d_tbl` at it, calls `actions` (actions.f90), and points `d_tbl` back. So the code that runs is
+SWAT+'s, line for line: the land use and its name, `hru_lum_init` (plant community, schedule,
+structures, curve number row, conservation practice), `plant_init` (the plants rebuilt, the surface
+residue reset to the new community's), `cn2_init` (CN2 from cntable.lum, so a `calibration.cal`
+change to `cn2` is not carried), the USLE factor, and the line in `lu_change_out.txt`. It sets no
+storage: the soil water, snow and lag stores stay where they are. A set to the row the HRU already
+has is no change and runs nothing, so `get_value` can be set back.
+
+Why at the pause. A scenario table's `lu_change` on day D runs in `time_control`'s conditional
+reset, after the day's weather and before the pause that ends day D-1; a set at that pause runs
+after it. Between the two SWAT+ runs only manure allocation (`mallo_control`), which can read the
+plants, and zeroes the day's irrigation and sediment budget, which a land use change doesn't touch.
+So with no manure allocation, a set at the pause of day D gives every output file byte for byte
+what a `scen_lu.dtl` change on day D gives stock SWAT+ (`tests/test_land_use_set.py`). A project
+with manure allocation is refused until that is tested.
+
+Refused, with the value kept as it was: a value that isn't a row of landuse.lum; manure allocation;
+and a land use whose schedule has auto operations no HRU started with (Found in SWAT+ 62.0.1, item
+30), which stock SWAT+ can't run. Everything else is SWAT+'s behaviour and passes through: what
+`lu_change` keeps and drops (`tconc` and the hydrology record kept, `urb_lu` not reset to 0 when the
+new land use isn't urban, tile and septic not installed) is the caller's to know. A wetland or
+paddy HRU keeps its surface storage, as with a table.
+
+The change is in SWAT+'s memory, so a save, a load and a branch carry it as they carry a table's.
+A set after a load takes effect in the loaded run, so a scenario's changes after a shared
+warm-up's saved day are set after the load (a scenario table's dates are in the saved memory, so a
+load would bring back the warm-up's tables). A warm start with new parameters keeps the saved
+run's post-change values for an HRU changed before the saved day, as for a table's change.
 
 ### Setting weather records
 

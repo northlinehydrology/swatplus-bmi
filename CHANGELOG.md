@@ -3,6 +3,18 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
+## Unreleased
+
+- An HRU's land use is settable: `land_surface__land-use_index`, its row in landuse.lum (1-based), read and set on
+  the HRU grid, and `SwatPlusBmi.land_uses()` gives the names in that order. A set runs SWAT+'s own `lu_change`
+  action at the pause, at once, on a one-row decision table: the same code a scenario table runs, so a set at the
+  pause of day D gives every output file byte for byte what a `scen_lu.dtl` change on day D gives stock SWAT+. It sets
+  no storage; the soil water, snow and lag stores stay where they are. Setting the land use the HRU has changes
+  nothing. Refused: a value that isn't a row, a project with manure allocation (untested), and a land use whose
+  schedule has auto operations no HRU started with (stock SWAT+ crashes there, item 30). Save, load and branch carry
+  a set change; a set after a load is how a scenario changes land after a shared warm-up. The exchange change needs a
+  rebuild. "Land use" is no longer among the scenario-only inputs.
+
 ## 0.25.0 (2026-12-22)
 
 - Renamed: the curated BMI variables follow CSDMS Standard Names, one name for one quantity across Northline's BMI

@@ -187,3 +187,4 @@ The generated reads, one per column of SWAT+'s daily output records (`hru_wb:per
 | `land_surface_water__runoff_curve_number` | in and out | 1 | new |  | `cnday(j)` | the curve number the day's runoff took | same |
 | `land_surface_water__runoff_curve_number_max_retention_depth` | out | m | new |  | `smx(j)` (mm) | the retention at the curve number for dry conditions | same |
 | `land_surface_water__effective_precipitation_volume_flux` | out | m s-1 | new |  | `precip_eff` (mm/day) | rain and snowmelt less the canopy's catch, with run-on, that the curve number splits | `land_surface_water__effective_precipitation_rate` |
+| `land_surface__land-use_index` | in and out | 1 | new |  | `hru(j)%land_use_mgt` | the HRU's land use, its row in landuse.lum; a set runs SWAT+'s `lu_change` | none (new) |
