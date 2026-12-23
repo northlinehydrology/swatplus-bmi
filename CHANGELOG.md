@@ -3,7 +3,7 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
-## Unreleased
+## 0.26.0 (2026-12-22)
 
 - An HRU's land use is settable: `land_surface__land-use_index`, its row in landuse.lum (1-based), read and set on
   the HRU grid, and `SwatPlusBmi.land_uses()` gives the names in that order. A set runs SWAT+'s own `lu_change`
