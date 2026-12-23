@@ -3,6 +3,31 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
+## Unreleased
+
+- An HRU's land use is settable: `land_surface__land-use_index`, its row in landuse.lum (1-based), read and set on
+  the HRU grid, and `SwatPlusBmi.land_uses()` gives the names in that order. A set runs SWAT+'s own `lu_change`
+  action at the pause, at once, on a one-row decision table: the same code a scenario table runs, so a set at the
+  pause of day D gives every output file byte for byte what a `scen_lu.dtl` change on day D gives stock SWAT+. It sets
+  no storage; the soil water, snow and lag stores stay where they are. Setting the land use the HRU has changes
+  nothing. Refused: a value that isn't a row, a project with manure allocation, and a land use whose
+  schedule has auto operations no HRU started with (stock SWAT+ crashes there, item 30), and a schedule whose auto
+  operations the HRU's decision table counters don't hold (sized once from its first schedule: stock SWAT+ crashes
+  the next day, item 35). Save, load and branch carry
+  a set change; a set after a load is how a scenario changes land after a shared warm-up. The exchange change needs a
+  rebuild. "Land use" is no longer among the scenario-only inputs.
+- What a land use change drops, read on the HRU grid in kg m-2: the plants' whole mass, nitrogen and phosphorus
+  (`land_vegetation__mass-per-area_density` and its `_nitrogen` and `_phosphorus`), the surface residue's nitrogen
+  and phosphorus, and the fresh residue in the soil layers with its nitrogen and phosphorus
+  (`soil_residue__mass-per-area_density`). Each is summed over the community's plants as SWAT+ holds them at the read,
+  not from the community sums `pl_community` makes later in the day, so a read just after a set is the new
+  community's. On Osu_1hru, rice to grass on May 30, 2014: the plants' 12 kg/ha and the soil layers' 39 kg/ha of
+  residue go to 0 (`plant_init` reallocates them, default-initialized to 0), and the surface residue's nitrogen
+  becomes grass's 0.42 x 10,000 / 10 = 420 kg/ha.
+- A project with manure allocation stays refused, with the reasons in the message and docs/design.md (The land use):
+  `mallo_control` runs between a scenario table and the pause, so on the day of a change it would judge manure
+  demand on the old land use.
+
 ## 0.25.0 (2026-12-22)
 
 - Renamed: the curated BMI variables follow CSDMS Standard Names, one name for one quantity across Northline's BMI
