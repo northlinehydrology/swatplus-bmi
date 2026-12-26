@@ -5,6 +5,11 @@ SWAT+ releases each version supports are in COMPATIBILITY.md.
 
 ## Unreleased
 
+- A C++ wrapper, in `cpp/` ([cpp/README.md](cpp/README.md)): `swatplus_bmi::SwatPlusBmi`, a BMI 2.0 model against CSDMS's
+  `bmi.hxx`, driving the same SWAT+ executable with the same config, variables and grids. It gives the Python wrapper's
+  values bit for bit (`tests/test_cpp.py`) and passes CSDMS's bmi-tester, every stage. macOS and Linux, built with
+  CMake; no Python at run time. Parameter changes, weather series, branching and saved states are the Python wrapper's
+  only, so far. Nothing changes for Python, and the SWAT+ executable is the same.
 - Fixed: `initialize` deleted whatever folder `run_dir` named before copying the project into it. With `run_dir = "."`
   beside the project, or `run_dir` the project itself, that was the project. It now replaces only a folder
   swatplus-bmi has run SWAT+ in (one with an `exchange.err`, which every earlier release leaves too) or an empty one,

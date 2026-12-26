@@ -55,10 +55,16 @@ SWAT+ 62.0.1 (tag)  + patches/62.0.1/exchange/   the wrapper's own changes to SW
 
 src/swatplus_bmi/exchange.py    the protocol: one SWAT+ process
 src/swatplus_bmi/bmi.py         BMI 2.0 (bmipy) on top of it
+
+cpp/src/exchange.cxx            the same protocol in C++
+cpp/src/swatplus_bmi.cxx        BMI 2.0 (CSDMS's bmi.hxx) on top of it (cpp/README.md)
 ```
 
 The Python side is a separate program. It starts SWAT+ as a child process
-and talks to it over standard input and output; nothing is linked.
+and talks to it over standard input and output; nothing is linked. The C++
+side does the same, and neither uses the other. What both hold a copy of (the
+protocol number, the units labels, the grid order, the settings) is compared
+in `tests/test_cpp.py`, along with everything they return.
 
 ## Where SWAT+ pauses
 

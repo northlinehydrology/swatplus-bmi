@@ -1,6 +1,9 @@
 """CSDMS's BMI conformance tests (bmi-tester) on SwatPlusBmi, run on one of SWAT+'s example projects.
 
-    uv run python tools/bmi_conformance.py [Osu_1hru | Ames_sub1 | path/to/TxtInOut]
+    uv run python tools/bmi_conformance.py [Osu_1hru | Ames_sub1 | path/to/TxtInOut] [--cpp <build folder>]
+
+With --cpp, on the C++ wrapper built in that folder (cpp/README.md), every call going to the C++ function of the same
+name (cpp/tests/bmi_from_cpp.py); tests/test_cpp.py runs it on both example projects.
 
 Runs every stage of bmi-tester (bootstrap, then 1 to 3: info, time, variables, values and grids), nothing left
 out, with its unit checks (gimli.units, UDUNITS), from CSDMS's main branch at the commit pinned in pyproject.toml:
@@ -55,7 +58,14 @@ def project(arg: str) -> Path:
 
 
 def main(argv=None) -> int:
-    argv = sys.argv[1:] if argv is None else argv
+    argv = list(sys.argv[1:] if argv is None else argv)
+    model, wrapper = "swatplus_bmi:SwatPlusBmi", "Python"
+    if "--cpp" in argv:
+        k = argv.index("--cpp")
+        os.environ["SWATPLUS_BMI_CPP_BUILD"] = str(Path(argv[k + 1]).resolve())
+        del argv[k:k + 2]
+        sys.path.insert(0, str(ROOT / "cpp" / "tests"))
+        model, wrapper = "bmi_from_cpp:CppBmi", "C++"
     proj = project(argv[0] if argv else "Osu_1hru")
     from bmi_tester import __version__
     from bmi_tester.api import check_bmi
@@ -66,11 +76,11 @@ def main(argv=None) -> int:
         # bmi-tester copies the manifest (here the config alone) into a folder of its own for the tests that stage
         # inputs; run_dir is relative to the config, so each initialize runs its own copy of the project
         (Path(tmp) / "swatplus.toml").write_text(f"project = '{proj.as_posix()}'\nrun_dir = 'run'\n")
-        print(f"bmi-tester {__version__}, every stage, {proj.name}", flush=True)
+        print(f"bmi-tester {__version__}, every stage, {wrapper}, {proj.name}", flush=True)
         prev = os.getcwd()
         os.chdir(tmp)
         try:
-            return int(check_bmi("swatplus_bmi:SwatPlusBmi", input_file="swatplus.toml", extra_args=args))
+            return int(check_bmi(model, input_file="swatplus.toml", extra_args=args))
         finally:
             os.chdir(prev)
 
