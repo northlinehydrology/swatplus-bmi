@@ -59,6 +59,10 @@ if(SWATPLUS_BMI_TESTS)
   target_compile_features(load_library PRIVATE cxx_std_17)
   target_include_directories(load_library PRIVATE third_party/bmi-cxx)
   target_link_libraries(load_library PRIVATE ${CMAKE_DL_LIBS})
+  # bmi.hxx as C functions, for CSDMS's bmi-tester (tools/bmi_conformance.py --cpp)
+  add_library(bmi_bridge SHARED tests/bmi_bridge.cxx)
+  target_compile_features(bmi_bridge PRIVATE cxx_std_17)
+  target_include_directories(bmi_bridge PRIVATE third_party/bmi-cxx)
 endif()
 
 install(TARGETS swatplusbmi EXPORT swatplusbmiTargets

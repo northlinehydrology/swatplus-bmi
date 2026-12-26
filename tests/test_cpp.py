@@ -23,7 +23,7 @@ import warnings
 import numpy as np
 import pytest
 
-from conftest import (EXCHANGE, ROOT, STOCK, ames_light, differences, fresh, missing, need, project, run_stock)
+from conftest import (EXCHANGE, ROOT, STOCK, ames_light, differences, fresh, missing, need, project, refdata, run_stock)
 from swatplus_bmi import SwatPlusBmi
 from swatplus_bmi.bmi import GRID_ORDER
 from swatplus_bmi.exchange import PROTOCOL, UDUNITS, ExchangeError
@@ -300,6 +300,18 @@ def test_loaded_as_a_framework_loads_it(built):
                        text=True, timeout=120, env={**os.environ, "SWATPLUS_EXCHANGE": str(EXCHANGE)})
     assert (r.returncode, r.stdout) == (0, "365 days\n"), r.stderr
     assert (runs[0] / "success.fin").exists()
+
+
+@pytest.mark.parametrize("name", ["Osu_1hru", "Ames_sub1"])
+def test_csdms_conformance(built, name):
+    """CSDMS's bmi-tester, every stage, on the C++ wrapper itself."""
+    need(EXCHANGE)
+    pytest.importorskip("bmi_tester")
+    r = subprocess.run([sys.executable, str(ROOT / "tools" / "bmi_conformance.py"), str(refdata() / name), "--cpp",
+                        str(built)], capture_output=True, text=True, timeout=900,
+                       env={**os.environ, "SWATPLUS_EXCHANGE": str(EXCHANGE)})
+    assert r.returncode == 0, r.stdout[-4000:] + r.stderr[-2000:]
+    assert "every stage, C++" in r.stdout and r.stdout.count(" passed") == 4, r.stdout[-4000:]
 
 
 def test_example_keeps_the_passby_flow(built):

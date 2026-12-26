@@ -87,3 +87,14 @@ a SWAT+ project is a whole basin.
 `tests/test_cpp.py` builds the library and runs with the rest of the suite (`uv run pytest`). It runs the same script of
 calls through both wrappers and compares every value's 64 bits, checks the output files against stock SWAT+ byte for
 byte, and runs stand-ins for SWAT+ that crash, stop halfway through an array or speak another protocol.
+
+CSDMS's conformance tests, [bmi-tester](https://github.com/csdms/bmi-tester), run on the C++ wrapper there too, every
+stage, on both of SWAT+'s example projects. bmi-tester is written for Python models, so `tests/bmi_bridge.cxx` and
+`tests/bmi_from_cpp.py` pass each of its calls to the C++ function of the same name. To run it alone on a build:
+
+```bash
+uv run python tools/bmi_conformance.py Osu_1hru --cpp build/cpp-tests
+```
+
+The variable names are the Python wrapper's, so their CSDMS Standard Names status is in
+[docs/standard-names.md](../docs/standard-names.md).
