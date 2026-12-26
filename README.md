@@ -76,7 +76,8 @@ flowchart LR
 - **The connection.** The two sides talk in text lines over SWAT+'s standard input and output,
   and an array follows its line as raw 8-byte reals, so a whole array is one write and one read
   however long it is, and every value crosses exactly as it is held. Nothing linked, no
-  sockets. Any language that can write and read lines and bytes could drive SWAT+ the same way.
+  sockets. Any language that can write and read lines and bytes can drive SWAT+ the same way;
+  the [C++ wrapper](cpp/README.md) does.
 - **Python's side.** `SwatPlusBmi` is a BMI 2.0 model: `initialize`, `update`, `update_until`,
   `get_value`, `set_value`, grids and time functions. Each SWAT+ object type (channels,
   aquifers, point sources, HRUs) is a BMI grid of points; those with no location (water users,
