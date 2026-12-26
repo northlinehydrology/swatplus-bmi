@@ -3,7 +3,7 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
-## Unreleased
+## 0.27.0 (2026-12-26)
 
 - A C++ wrapper, in `cpp/` ([cpp/README.md](cpp/README.md)): `swatplus_bmi::SwatPlusBmi`, a BMI 2.0 model against CSDMS's
   `bmi.hxx`, driving the same SWAT+ executable with the same config, variables and grids. It gives the Python wrapper's

@@ -7,8 +7,8 @@ authors:
     given-names: Andrew
     affiliation: Northline Hydrology
     # orcid: https://orcid.org/0000-0000-0000-0000
-version: 0.26.0
-date-released: 2026-12-22
+version: 0.27.0
+date-released: 2026-12-26
 doi: 10.5281/zenodo.23963201
 identifiers:
   - type: doi
