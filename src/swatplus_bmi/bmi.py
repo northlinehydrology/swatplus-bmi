@@ -38,7 +38,7 @@ from bmipy import Bmi
 
 from . import settings as run_settings
 from .calibration import Change, check_changes, write_changes
-from .exchange import Exchange, ExchangeError
+from .exchange import RAN_HERE, Exchange, ExchangeError, check_apart, clear_run_dir
 from .settings import SettingsMismatch
 
 __all__ = ["SwatPlusBmi"]
@@ -99,6 +99,23 @@ def _runnable(exe: Path) -> Path:
     return exe
 
 
+def _make_run_dir(project: Path, run_dir: Path) -> None:
+    """``run_dir`` as a new copy of the project. A folder swatplus-bmi ran in before is replaced; the
+    project, a folder that holds it, or any other folder is refused. The copy leaves out run folders,
+    this one among them, so run folders can be kept inside the project."""
+    if project.is_relative_to(run_dir):
+        raise ValueError(f"run_dir is replaced by a copy of the project, so it can't be the project folder or "
+                         f"hold it: {run_dir}")
+    clear_run_dir(run_dir)
+    run_dir.mkdir(parents=True)
+    (run_dir / RAN_HERE).touch()                # first, so a start that fails can be tried again
+
+    def run_folders(folder: str, names: list[str]) -> list[str]:
+        return [n for n in names if (Path(folder) / n / RAN_HERE).exists()]
+
+    shutil.copytree(project, run_dir, ignore=run_folders, dirs_exist_ok=True)
+
+
 class SwatPlusBmi(Bmi):
     """SWAT+ through BMI 2.0, one day per step."""
 
@@ -117,7 +134,8 @@ class SwatPlusBmi(Bmi):
         ``file.cio``; SWAT+ runs and writes its outputs there) or a TOML file::
 
             project = "path/to/TxtInOut"     # the SWAT+ project folder
-            run_dir = "runs/scenario-a"      # optional: copy the project here and run the copy
+            run_dir = "runs/scenario-a"      # optional: copy the project here and run the copy, replacing
+                                             # the last run here (but no folder swatplus-bmi didn't make)
             executable = "bin/swatplus-62.0.1-exchange"   # optional
             held_lateral = "none"            # optional: "none" or "swat"
             routing_fix = "none"             # optional: "none" or "muskingum_daily"
@@ -174,9 +192,7 @@ class SwatPlusBmi(Bmi):
                                  + "\n  ".join(problems))
         if cfg.get("run_dir"):
             run_dir = (base / cfg["run_dir"]).resolve()
-            if run_dir.exists():
-                shutil.rmtree(run_dir)
-            shutil.copytree(project, run_dir)
+            _make_run_dir(project, run_dir)
         for note in write_changes(run_dir, changes) if changes else []:
             warnings.warn(f"parameter {note}", stacklevel=2)
         settings = run_settings.from_config(cfg)
@@ -318,6 +334,7 @@ class SwatPlusBmi(Bmi):
             base = Exchange.startup_state(x.executable, path, x.settings)
             return x.warm_start(path, base)
         exe, run_dir = self._x.executable, self._x.run_dir
+        check_apart(Path(path), run_dir)        # before the run it would replace is stopped
         self._x.stop()
         self._x = Exchange.load_state(exe, path, run_dir, state)
         return None
