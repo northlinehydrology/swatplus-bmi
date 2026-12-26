@@ -3,6 +3,17 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
+## Unreleased
+
+- Fixed: `initialize` deleted whatever folder `run_dir` named before copying the project into it. With `run_dir = "."`
+  beside the project, or `run_dir` the project itself, that was the project. It now replaces only a folder
+  swatplus-bmi has run SWAT+ in (one with an `exchange.err`, which every earlier release leaves too) or an empty one,
+  and refuses the project folder, a folder that holds it and any other folder, with nothing touched.
+- Fixed: `load_state` deleted a state kept inside the run folder it was loading into. That is refused, and the run goes
+  on. `save_state` and `branch` into the run folder, which copied the folder into itself, are refused too.
+- Run folders can be kept inside the project: a copy of the project leaves them out. The second one used to be copied
+  into itself.
+
 ## 0.26.0 (2026-12-22)
 
 - An HRU's land use is settable: `land_surface__land-use_index`, its row in landuse.lum (1-based), read and set on

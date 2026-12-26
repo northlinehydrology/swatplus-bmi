@@ -34,6 +34,25 @@ import numpy as np
 from . import settings as run_settings
 
 PROTOCOL = 6
+RAN_HERE = "exchange.err"       # SWAT+'s standard error, in every folder swatplus-bmi has run it in
+
+
+def clear_run_dir(run_dir: Path) -> None:
+    """Remove a run folder so it can be made anew: only one swatplus-bmi has run SWAT+ in (RAN_HERE), or
+    an empty one. Any other folder is refused with everything in it left alone."""
+    if not run_dir.exists():
+        return
+    if not run_dir.is_dir() or (any(run_dir.iterdir()) and not (run_dir / RAN_HERE).exists()):
+        raise FileExistsError(f"{run_dir} exists and swatplus-bmi didn't make it, so it isn't replaced: "
+                              f"give another run folder, or remove it yourself")
+    shutil.rmtree(run_dir)
+
+
+def check_apart(path: Path, run_dir: Path) -> None:
+    """Refuse a saved state's or a branch's folder inside the run folder: the run folder is copied into
+    it, and is removed when the state is loaded."""
+    if path.resolve().is_relative_to(run_dir.resolve()):
+        raise ValueError(f"{path} is inside the run folder {run_dir}: keep it somewhere else")
 
 
 def _wait_gone(pid: int, timeout: float | None) -> None:
@@ -386,6 +405,7 @@ class Exchange:
         if self.ended:
             raise ExchangeError("the simulation has ended; nothing left to branch")
         new = Path(run_dir).resolve()
+        check_apart(new, self.run_dir)
         if new.exists():
             raise FileExistsError(f"{new} already exists")
         self._send("flush")
@@ -415,6 +435,7 @@ class Exchange:
 
     def _branch_by_loading(self, run_dir: str | os.PathLike) -> "Exchange":
         new = Path(run_dir).resolve()
+        check_apart(new, self.run_dir)
         if new.exists():
             raise FileExistsError(f"{new} already exists")
         with tempfile.TemporaryDirectory(prefix="swatplus-branch-") as tmp:
@@ -435,6 +456,7 @@ class Exchange:
         if self.ended:
             raise ExchangeError("the simulation has ended; nothing left to save")
         out = Path(path).resolve()
+        check_apart(out, self.run_dir)
         if out.exists():
             raise FileExistsError(f"{out} already exists")
         out.mkdir(parents=True)
@@ -458,15 +480,16 @@ class Exchange:
         run ``settings`` the state was saved with: SWAT+ refuses the state at the saved day if
         ``state.bin`` holds others (``swatplus_bmi.settings``).
 
-        ``run_dir`` becomes a copy of the saved run folder. SWAT+ starts
+        ``run_dir`` becomes a copy of the saved run folder (``clear_run_dir``: it replaces only a
+        folder swatplus-bmi has run SWAT+ in). SWAT+ starts
         there, runs forward to the saved day without computing it, reads the
         saved state over its own, and the saved output files are put back,
         so it carries on exactly as the saved run would have.
         """
         src = Path(path).resolve()
         run = Path(run_dir).resolve()
-        if run.exists():
-            shutil.rmtree(run)
+        check_apart(src, run)
+        clear_run_dir(run)
         shutil.copytree(src / "run", run)
         x = cls(executable, run, settings)
         q = lambda p: '"' + str(p).replace('"', '') + '"'

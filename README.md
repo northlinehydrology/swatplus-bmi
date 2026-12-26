@@ -222,7 +222,7 @@ Or a TOML file, to run a copy of the project so the original stays clean:
 
 ```toml
 project = "path/to/TxtInOut"
-run_dir = "runs/scenario-a"            # copied from project, then run there
+run_dir = "runs/scenario-a"            # copied from project, then run there; replaces the last run
 executable = "bin/swatplus-62.0.1-exchange"   # optional
 held_lateral = "none"                  # optional: lateral flow from held layers, "none" or "swat"
 routing_fix = "none"                   # optional: "muskingum_daily" fixes daily Muskingum (Gotchas)
