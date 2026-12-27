@@ -3,7 +3,7 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
-## Unreleased
+## 0.29.0 (2026-12-27)
 
 - The C++ library gives a program that loads it at run time the names of a grid's objects (channels, HRUs, aquifers):
   `bmi_model_object_names`, beside `bmi_model_create` and `bmi_model_destroy`. The SWAT+ executable is 0.28.0's.
