@@ -2,7 +2,7 @@
 
 For each channel, the day just done: the sediment in and out, deposited on the floodplain and
 on the bed, eroded from the bank and the bed, taken with SWAT+'s seepage and by the wrapper's
-outflow share and groundwater loss, and the sediment stored in the channel and its floodplain
+outflow share, groundwater loss and withdrawal, and the sediment stored in the channel and its floodplain
 at the end of the day. SWAT+ keeps all but the seepage's in ch_sed_bud (sd_chanbud_day.txt) and
 its storage; the seepage's is recorded by a hook in ch_rtmusk (patches/62.0.1/exchange/0005). The budget
 closes each day: the change in storage is what came in, plus the bank's erosion, less both
@@ -26,14 +26,17 @@ PS = "point-source_water__volume_flow_rate"
 GW = "channel_water__groundwater_exchange_volume_flow_rate"
 SHARE = "channel_water__outflow_taken_fraction"
 SED = "channel_water_sediment__"
+DRAW = "channel_water__withdrawal_volume_flow_rate"
+LEAVE = "channel_water__pass-by_volume_flow_rate"
+QOUT = "channel_exit_water_x-section__volume_flow_rate"
 IN = "channel_entrance_water_x-section_sediment__mass_flow_rate"
 OUT = "channel_exit_water_x-section_sediment__mass_flow_rate"
-FP, BEDDEP, BANK, BEDERO, SEEP, TAKEN, EXCH, MASS = (
+FP, BEDDEP, BANK, BEDERO, SEEP, TAKEN, DRAWN, EXCH, MASS = (
     SED + n for n in ("floodplain_deposition_mass_flow_rate", "bed_deposition_mass_flow_rate",
                       "bank_erosion_mass_flow_rate", "bed_erosion_mass_flow_rate",
-                      "seepage_mass_flow_rate", "outflow_taken_mass_flow_rate",
+                      "seepage_mass_flow_rate", "outflow_taken_mass_flow_rate", "withdrawal_mass_flow_rate",
                       "groundwater_exchange_mass_flow_rate", "mass"))
-BUDGET = (IN, OUT, FP, BEDDEP, BANK, BEDERO, SEEP, TAKEN, EXCH, MASS)
+BUDGET = (IN, OUT, FP, BEDDEP, BANK, BEDERO, SEEP, TAKEN, DRAWN, EXCH, MASS)
 
 
 def stored(run):
@@ -75,9 +78,9 @@ def residual(b):
     gross sediment through the channel, kg, to scale it by. Day 1 is left out (the storage
     before it isn't read)."""
     day = 86400
-    flux = (b[IN] + b[BANK] - b[FP] - b[BEDDEP] - b[OUT] - b[SEEP] - b[TAKEN] + b[EXCH]) * day
+    flux = (b[IN] + b[BANK] - b[FP] - b[BEDDEP] - b[OUT] - b[SEEP] - b[TAKEN] - b[DRAWN] + b[EXCH]) * day
     res = np.diff(b[MASS]) - flux[1:]
-    gross = (b[IN] + b[BANK] + b[OUT] + b[SEEP] + b[TAKEN] - b[EXCH]) * day
+    gross = (b[IN] + b[BANK] + b[OUT] + b[SEEP] + b[TAKEN] + b[DRAWN] - b[EXCH]) * day
     return res, gross[1:] + b[MASS][1:] + b[MASS][:-1]
 
 
@@ -128,6 +131,24 @@ def test_the_budget_closes_with_the_wrappers_share_and_loss():
     assert (b[TAKEN][~odd] == 0).all() and (b[EXCH][odd] == 0).all()
     ok = odd & (b[OUT] > 0)
     np.testing.assert_allclose(b[TAKEN][ok] / (b[TAKEN][ok] + b[OUT][ok]), 0.3, rtol=1e-5)
+
+
+def test_the_budget_closes_with_a_withdrawal():
+    """A withdrawal keeping a pass-by flow, beside a share and a loss: its sediment is the same
+    part of the outflow's as its water, and the budget closes."""
+    need(EXCHANGE)
+
+    def rule(m, d):
+        for var, v in ((DRAW, 0.0005), (LEAVE, 0.0003), (SHARE, 0.2), (GW, -0.0001)):
+            m.set_value(var, np.array([v]))
+
+    b = step(osu("sedbud-draw", stored), rule, read=BUDGET + (DRAW, QOUT))
+    res, gross = residual(b)
+    assert (np.abs(res) <= 1e-5 * gross + 1e-9).all(), np.abs(res / gross).max()
+    on = (b[DRAW] > 0) & (b[OUT] > 0)
+    assert on.sum() > 100 and (b[DRAWN][b[DRAW] == 0] == 0).all()
+    np.testing.assert_allclose(b[DRAWN][on] / (b[DRAWN][on] + b[OUT][on]), b[DRAW][on] / (b[DRAW][on] + b[QOUT][on]),
+                               rtol=1e-4)
 
 
 def test_the_budget_is_swats_printed_one():

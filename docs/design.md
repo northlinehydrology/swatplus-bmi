@@ -250,6 +250,8 @@ tests/test_standard_names.py against the registry pinned in tests/data.
 | `channel_water__groundwater_exchange_volume_flow_rate` | cha | in and out | m3 s-1 | gains into `ob(iob)%trans`; losses from `ht2` after routing, counted in `ch_wat_d(i)%seep` | positive into the channel; reading gives what was exchanged on the day just done |
 | `channel_water__outflow_taken_fraction` | cha | in and out | 1 | that share of `ht2` after routing, before a loss, counted in `ch_wat_d(i)%seep` (`exch_channel`) | 0 to 1, for the next day; reading gives the share taken on the day just done (0 with no outflow) |
 | `channel_water__outflow_taken_volume_flow_rate` | cha | out | m3 s-1 | the share of `ht2%flo` taken (`exch_channel`) | what the share took on the day just done |
+| `channel_water__withdrawal_volume_flow_rate` | cha | in and out | m3 s-1 | a volume of `ht2` after routing, a share and a loss, counted in `ch_wat_d(i)%seep` (`exch_channel`) | for the next day, no more than leaves the pass-by flow; reading gives what was taken on the day just done |
+| `channel_water__pass-by_volume_flow_rate` | cha | in and out | m3 s-1 | the `ht2%flo` a withdrawal has to leave (`exch_channel`) | for the next day; 0 if not set; does nothing without a withdrawal |
 | `channel_water__transmission_loss_volume_flow_rate` | cha | out | m3 s-1 | `ch_fp_wb(i)%tl` / 86400 (`ch_rtmusk`'s `trans_loss`) | the routing's own loss; `ch_wat_d(i)%seep` adds what `exch_channel` takes (a loss, the share), and gwflow zeroes `seep`, so it is not this |
 | `channel_floodplain_water__volume` | cha | out | m3 | `fp_stor(i)%flo` | the floodplain's water at the day's end; with `ch_stor` it is the channel's whole storage |
 | `channel_water__diversion_volume_flow_rate` | cha | out | m3 s-1 | `ht2%flo` before `wallo_control` less after (`exch_channel_div_before`, `_after`; patch 0007) | water allocation's take from the channel (`wallo_withdraw` case `cha`); kept in `chd_day`, saved with the state |
@@ -258,6 +260,7 @@ tests/test_standard_names.py against the registry pinned in tests/data.
 | `channel_water_sediment__bank_erosion_mass_flow_rate`, `__bed_erosion_mass_flow_rate` | cha | out | kg s-1 | `ch_sed_bud(i)%bank_ero`, `%bed_ero` (t) | `bank_ero`, `bed_ero`; the bed's erosion never joins the water in 62.0.1 (Found in SWAT+ 62.0.1, item 31) |
 | `channel_water_sediment__seepage_mass_flow_rate` | cha | out | kg s-1 | the share of `ch_stor(i)%sed` the day's transmission loss takes in `ch_rtmusk` (`exch_channel_seep`, patch 0005) | SWAT+ takes it and keeps no record (item 32) |
 | `channel_water_sediment__outflow_taken_mass_flow_rate`, `__groundwater_exchange_mass_flow_rate` | cha | out | kg s-1 | the outflow share's and a loss's share of `ht2%sed` (`exch_channel`) | what the wrapper took the day just done; the exchange is negative (out of the channel) |
+| `channel_water_sediment__withdrawal_mass_flow_rate` | cha | out | kg s-1 | a withdrawal's share of `ht2%sed` (`exch_channel`) | what a withdrawal took the day just done |
 | `channel_water_sediment__mass` | cha | out | kg | `ch_stor(i)%sed + fp_stor(i)%sed` (t) | stored in the channel and its floodplain at the end of the day; `sed_stor` in `channel_sdmorph_day.txt` is the channel's part |
 | `soil_layer__temperature` | hly | in and out | degC | `soil(j)%phys(k)%tmp` | a state: setting replaces the day's value right after SWAT+ computes it (Setting states); degrees C, as SWAT+ keeps it, so a value read and set back is exact; layer 2 is `sol_tmp` in `hru_pw_day.txt` |
 | `snowpack__liquid-equivalent_depth` | hru | out | m | `hru(j)%sno_mm` | `sno_final` in `hru_wb_day.txt` |
@@ -321,6 +324,7 @@ tests/test_standard_names.py against the registry pinned in tests/data.
 | `reservoir_water__groundwater_exchange_volume_flow_rate` | res | in and out | m3 s-1 | gains into `res(i)%flo` and `ht1`; losses from `res(i)%flo` after SWAT+'s seepage, counted in `res_wat_d(i)%seep` | positive into the reservoir; reading gives what was exchanged on the day just done (The groundwater exchange with reservoirs) |
 | `channel_water_<sp>__mass_concentration` | cha | out | kg m-3 | `obcs(iob)%hd(1)%salt(k)`, `ob(iob)%hd(1)%no3`, `%solp`, over `ob(iob)%hd(1)%flo` | the day's outflow concentration; 0 with no outflow |
 | `channel_water_<sp>__outflow_taken_mass_flow_rate` | cha | out | kg s-1 | the share of `ht2`'s nitrate and P (`exch_channel`) and of `hcs2`'s salt (`exch_channel_cs`) | the mass the outflow share took on the day just done |
+| `channel_water_<sp>__withdrawal_mass_flow_rate` | cha | out | kg s-1 | the share of `ht2`'s nitrate and P (`exch_channel`) and of `hcs2`'s salt (`exch_channel_cs`) | the mass a withdrawal took on the day just done |
 | `channel_water_<sp>__groundwater_exchange_mass_flow_rate` | cha | in and out | kg s-1 | gains: salt into `hcs1` (`exch_channel_in`), nitrate and P into `ob(iob)%trans`; losses: the loss's share of `ht2` and `hcs2` | positive into the channel; set only with a gain; reading gives what was exchanged on the day just done |
 | `soil_water_sat-zone_top_<sp>__recharge_mass_flow_rate` | aqu | out | kg s-1 | `obcs(iob)%hin(1)%salt(k)`, `ob(iob)%hin%no3`, `%solp` | what reaches the aquifer, as `aqu_1d_control` takes it; nitrate is `no3_rchg` × area in `aquifer_day.txt` |
 | `point-source_water_<sp>__mass_flow_rate` | rec | in and out | kg s-1 | `rec_salt(i)%hd_salt(day,yr)%salt(k)`, `recall(i)%hd(day,yr)%no3`, `%solp` | as for the flow: daily recalls inside their records; salt needs a daily record in `salt_recall.rec`; 0 for a diversion |
@@ -441,6 +445,25 @@ computes each day's stream–aquifer exchange.
   (`chf_day`, `chm_take`), so a caller that couples both a groundwater exchange and a closed
   depression books each where it goes. With the share 0, `ht2` is scaled by `1 - rto - 0`,
   bit-identical to before. Saved with the state (`SWXSTATE-12`; an 11 loads with nothing set).
+- **A withdrawal with a pass-by flow** (`channel_water__withdrawal_volume_flow_rate`,
+  `channel_water__pass-by_volume_flow_rate`, 0.28.0). An intake that must leave a flow in the
+  river needs the day's own flow, and a caller has only the day before's: on Osu_1hru, a river that
+  rises and falls daily, a rule on yesterday's flow (0.001 m3/s kept, 0.002 wanted) left it short on 1,944 of 5,113 days. A second,
+  untouched copy of the basin run a day ahead gives the flow, for one intake only, since it doesn't
+  know what others took upstream. So the rule is applied where the flow is known, in the same hook:
+  `min(withdrawal, ht2 - pass-by)`, or nothing with `ht2` at or below it.
+  - *Its own input.* A loss on the groundwater exchange takes a volume too, but a study can have an
+    intake and an aquifer on one channel, and each is booked where it goes.
+  - *Last*, after water allocation, the share and a loss, so the pass-by flow is the channel's
+    outflow. SWAT+'s own water allocation has a minimum flow (`const_min`), but it only decides
+    whether to take: above it, the whole demand goes, and the river can end below it.
+  - *One day*, both values, as every set flux. With neither set, or a pass-by flow alone, `ht2`
+    isn't touched and a run is stock SWAT+'s byte for byte.
+  - Its water is counted in `ch_wat_d%seep`, with its share of the sediment, nutrients and salt, and
+    kept apart from the exchange and the share (`chw_day`, `chm_wdr`, `chs_wdr`). Saved with the state
+    (`SWXSTATE-16`; a 15 loads with nothing set).
+  - Checked against the untouched copy every day for one intake, and with two on one river
+    (`tests/test_withdrawal.py`).
 - **Chemistry with a gain** (`channel_water_<sp>__groundwater_exchange_mass_flow_rate`, set after the
   gain): nitrate and phosphorus go into the transfer hydrograph with the water. Salt can't, because
   SWAT+ 62.0.1 sets the channel's incoming salt load (`hcs1`) again after adding the transfer's
@@ -478,12 +501,12 @@ day, before the outputs. Two more
 terms are needed to close it, and SWAT+ keeps neither: the sediment the day's seepage takes
 from the channel's storage in `ch_rtmusk` (`ch_stor = (1 - rto) * ch_stor`, everything in it),
 recorded by `exch_channel_seep` right before (patch 0005, a call that reads and changes nothing);
-and what the wrapper's outflow share and groundwater loss took of the outflow's sediment
+and what the wrapper's outflow share, groundwater loss and withdrawal took of the outflow's sediment
 (`exch_channel`). With the storage, the channel's and its floodplain's (`ch_stor + fp_stor`),
 each day
 
     mass(end) - mass(start) = inflow + bank_erosion - floodplain_deposition - bed_deposition
-                              - outflow - seepage - outflow_taken + groundwater_mass_exchange
+                              - outflow - seepage - outflow_taken - withdrawal + groundwater_mass_exchange
 
 to SWAT+'s 4-byte precision (`tests/test_channel_sediment.py`, Osu_1hru with a sediment point
 source, as it is and routed by Muskingum with slow seepage, and with the share and a loss set). The bed's erosion is
@@ -1588,8 +1611,9 @@ ones swatplus-bmi patches are listed in [SWATPLUS_FIXES.md](../SWATPLUS_FIXES.md
     The mixing also divides flows in mixed units (HRU water yields in mm,
     unweighted, and m3/s), and `channel_sd_day.txt`'s `water_temp` column
     is the old air-temperature regression, not `ch_temp`'s result (the
-    column before it, headed `null`). (Draft issue in
-    docs/upstream-issue-ch-temp.md.)
+    column before it, headed `null`). Where a channel's first inflow is
+    another channel it reads `hin_d(0)`, out of bounds, into the mixed
+    temperature. (Draft issue in docs/upstream-issue-ch-temp.md.)
 
 13. The salt module can't run with an aquifer or a point source: without
     pesticides `salt_hru_init` writes to `cs_soil%ly`, which only

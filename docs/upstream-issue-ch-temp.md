@@ -1,4 +1,4 @@
-# Draft issue for swat-model/swatplus: stream temperature's groundwater term and units
+# Draft issue for swat-model/swatplus: stream temperature's groundwater term, units and an out-of-bounds read
 
 Draft for Andrew to read, edit and post himself. Not posted.
 
@@ -14,9 +14,11 @@ Draft for Andrew to read, edit and post himself. Not posted.
 
 3. **For the docs:** in `channel_sd_day.txt`, `ch_temp`'s result is the unlabeled column before `water_temp` (header `null`, `ch_out_d%temp`). `water_temp` itself is the older regression, 5 + 0.75 × the air temperature (`wtemp`), which goes below 0 °C in winter.
 
-**Possible fix:** fill `flo_gwsw` from the aquifer's return flow when an aquifer feeds a channel (`command.f90`, where `hdsep_in` is summed), and put every term of the mix in m3/s (area-weighted water yields).
+4. **An out-of-bounds read where a channel's first inflow is another channel.** The tributary loop runs `in` from 1 and reads `ob(iob)%hin_d(in-1)` as well as `hin_d(in)` whenever `obtyp_in(in) == "chandeg"`. With a channel first in the list, `in` is 1 and it reads `hin_d(0)`: whatever memory holds goes into `ht1%temp`. A build with `-fcheck=bounds` stops there on the first day ("Index '0' of dimension 1 of array 'ob...%hin_d' below lower bound of 1", `ch_temp.f90` line 145), on `Osu_1hru` with a second channel added below its first. Each pass also overwrites the last one's `ht1%temp`, so with more than two tributaries only the last pair is mixed, and an inflow of another kind after them puts back the air-temperature estimate.
 
-Found by a study's basin model build (Nov 2026), confirmed by reading the source.
+**Possible fix:** sum the flow and the flow times temperature over the `chandeg` inflows, then divide once; fill `flo_gwsw` from the aquifer's return flow when an aquifer feeds a channel (`command.f90`, where `hdsep_in` is summed), and put every term of the mix in m3/s (area-weighted water yields).
+
+Found by a study's basin model build (Nov 2026), confirmed by reading the source; item 4 found and reproduced with a bounds-checked build (Dec 2026).
 
 Andrew Sommerlot
 Northline Hydrology

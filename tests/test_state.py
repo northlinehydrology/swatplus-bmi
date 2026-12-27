@@ -208,11 +208,30 @@ def _at_channel_surface(data):
     return off, nc
 
 
+def as_0_27(snap):
+    """Rewrite a saved state as swatplus-bmi 0.24-0.27 wrote it (SWXSTATE-15): the same layout
+    without the withdrawals (chw_set, chw_on, chp_set, chp_on, chw_day, chp_day, chs_wdr by
+    channel, chm_wdr by species and channel), which follow the curve number's record."""
+    import struct
+    p = snap / "state.bin"
+    data = bytearray(p.read_bytes())
+    assert data[:16] == b"SWXSTATE-16".ljust(16) and data[-16:] == b"SWXSTATE-16".ljust(16)
+    _, nh = _after_hru_irrigation(data)
+    _, nc, nsp, _ = _at_outflow_share(data)
+    off, _ = _at_channel_surface(data)
+    off += 8 + 4 * nc + 4 + 16 * nh                          # to the end of the curve number's record
+    assert struct.unpack_from("<i", data, off)[0] == nc      # the withdrawals' record
+    del data[off:off + 4 + 4 * nc * (7 + nsp)]
+    data[:16] = data[-16:] = b"SWXSTATE-15".ljust(16)
+    p.write_bytes(bytes(data))
+
+
 def as_0_23(snap):
     """Rewrite a saved state as swatplus-bmi 0.23 wrote it (SWXSTATE-14): the same layout
     without the daily curve number and effective precipitation (cn_set, cn_on, cn_day, pe_day:
     4 bytes each by HRU), which follow the day's diversion from each channel."""
     import struct
+    as_0_27(snap)
     p = snap / "state.bin"
     data = bytearray(p.read_bytes())
     assert data[:16] == b"SWXSTATE-15".ljust(16) and data[-16:] == b"SWXSTATE-15".ljust(16)
@@ -445,6 +464,32 @@ def test_a_state_saved_by_0_15_loads_with_no_cover_set(tmp_path):
         n.update_until(n.get_end_time())
         n.finalize()
     assert differences(RUNS / "Osu_1hru-st-015-v11", RUNS / "Osu_1hru-st-015-v8") == []
+
+
+def test_a_state_saved_by_0_27_loads_with_nothing_withdrawn(tmp_path):
+    """0.28 adds the withdrawals to a saved state (SWXSTATE-16) and changes nothing else in it, so
+    a 0.27 state (SWXSTATE-15) loads with none set or taken: the run carries on as from the same
+    state saved by 0.28, every output file byte for byte."""
+    import shutil
+    need(EXCHANGE)
+    m = SwatPlusBmi()
+    m.initialize(str(project("Osu_1hru", "Osu_1hru-st-027-a", daily=True)))
+    m.update_until(2000)
+    snap = m.save_state(tmp_path / "v16")
+    m.finalize()
+    old = tmp_path / "v15"
+    shutil.copytree(snap, old)
+    as_0_27(old)
+    for name, state in (("v16", snap), ("v15", old)):
+        n = SwatPlusBmi()
+        n.initialize(str(project("Osu_1hru", f"Osu_1hru-st-027-{name}", daily=True)))
+        n.load_state(state)
+        assert n.get_current_time() == 2000
+        for var in ("channel_water__withdrawal_volume_flow_rate", "channel_water__pass-by_volume_flow_rate"):
+            assert n.get_value(var, np.empty(1))[0] == 0
+        n.update_until(n.get_end_time())
+        n.finalize()
+    assert differences(RUNS / "Osu_1hru-st-027-v16", RUNS / "Osu_1hru-st-027-v15") == []
 
 
 def test_a_state_saved_by_0_23_loads_with_no_curve_number_set(tmp_path):

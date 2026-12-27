@@ -305,16 +305,31 @@ loss is; the rest flows on. A loss set on the same day comes from what is left. 
 what was taken, for the groundwater model's recharge under the depression. 0 every day is stock
 SWAT+; 1 takes it all.
 
+### An intake that keeps a pass-by flow
+
+For the next day, set `channel_water__withdrawal_volume_flow_rate` to what the intake wants and
+`channel_water__pass-by_volume_flow_rate` to the flow it has to leave. SWAT+ takes the volume from that
+day's own outflow, no more than keeps it at the pass-by flow, and nothing on a day the river is
+already below it. Read the withdrawal after the day for what was taken. Both last one day, so set
+both every day.
+
+SWAT+ decides with the day's own flow, which a caller can't know before the day runs. It goes channel
+by channel down the network, so an intake downstream sees what the ones above it took. The withdrawal
+comes last, after water allocation, the outflow share and a groundwater loss, so the pass-by flow is
+what the channel is left with. For a permit that sets each day's limit from the day before's flow, work
+out the withdrawal from yesterday's reading and leave the pass-by flow unset.
+
 To close each channel's day yourself (a caller's own mass balance, such as Basin Ledger's channel
 books), read after the day:
 
     inflow + rain = outflow + evaporation + transmission loss + groundwater loss + share taken
-                    + diversion + irrigation + gain in channel and floodplain storage
+                    + withdrawal + diversion + irrigation + gain in channel and floodplain storage
 
 with `channel_entrance_water_x-section__volume_flow_rate`, `channel_sd:precip` and `channel_sd:evap` (m3; NaN in
 `print.prt`'s skipped years), `channel_exit_water_x-section__volume_flow_rate`,
 `channel_water__transmission_loss_volume_flow_rate`, the exchange when negative,
-`channel_water__outflow_taken_volume_flow_rate`, `channel_water__diversion_volume_flow_rate`,
+`channel_water__outflow_taken_volume_flow_rate`, `channel_water__withdrawal_volume_flow_rate`,
+`channel_water__diversion_volume_flow_rate`,
 `channel_water__irrigation_withdrawal_volume_flow_rate`, and `channel_water__volume` plus
 `channel_floodplain_water__volume`. SWAT+'s printed `flo_in` leaves the channel's rain out (it is
 added after), so a balance without `precip` finds water made on a dry channel's first wet day.
@@ -500,6 +515,8 @@ without coordinates (rank 1; x and y are NaN).
 | `channel_water__groundwater_exchange_volume_flow_rate` | channels | yes | m3 s-1 | groundwater exchange, positive into the channel; a loss is counted in `seep` |
 | `channel_water__outflow_taken_fraction` | channels | yes | 1 | the share of the day's outflow taken out of the network (0 to 1), counted in `seep`; read: the share taken the day just done |
 | `channel_water__outflow_taken_volume_flow_rate` | channels | no | m3 s-1 | what the share took, the day just done |
+| `channel_water__withdrawal_volume_flow_rate` | channels | yes | m3 s-1 | a volume to take from the day's outflow, no more than leaves the pass-by flow, counted in `seep`; read: what was taken the day just done |
+| `channel_water__pass-by_volume_flow_rate` | channels | yes | m3 s-1 | the outflow the day's withdrawal has to leave (0 if not set); read: the day just done's |
 | `channel_water__transmission_loss_volume_flow_rate` | channels | no | m3 s-1 | SWAT+'s own transmission loss in routing, the day just done (`tl` in the `cha_fp` record); `seep` adds what the exchange and the share took |
 | `channel_floodplain_water__volume` | channels | no | m3 | water on the floodplain at the day's end (`fp_stor`); `channel_water__volume` is the channel's own |
 | `channel_water__diversion_volume_flow_rate` | channels | no | m3 s-1 | what SWAT+'s water allocation took from the channel's routed outflow, the day just done |
@@ -508,6 +525,7 @@ without coordinates (rank 1; x and y are NaN).
 | `channel_water_sediment__bank_erosion_mass_flow_rate`, `__bed_erosion_mass_flow_rate` | channels | no | kg s-1 | `bank_ero`, `bed_ero`; the bed's erosion is reported but SWAT+ 62.0.1 never adds it to the water |
 | `channel_water_sediment__seepage_mass_flow_rate` | channels | no | kg s-1 | sediment SWAT+'s seepage took from the channel's storage (SWAT+ keeps no record; the exchange build does) |
 | `channel_water_sediment__outflow_taken_mass_flow_rate`, `__groundwater_exchange_mass_flow_rate` | channels | no | kg s-1 | sediment the outflow share and a groundwater loss took (the exchange negative) |
+| `channel_water_sediment__withdrawal_mass_flow_rate` | channels | no | kg s-1 | sediment a withdrawal took |
 | `channel_water_sediment__mass` | channels | no | kg | sediment stored in the channel and its floodplain at the end of the day |
 | `aquifer_water__volume` | aquifers | no | m3 | `stor` in `aquifer_day.txt` (mm × area) |
 | `soil_water_sat-zone_top__depth` (depth to water) | aquifers | no | m | `dep_wt` |
@@ -578,6 +596,7 @@ without coordinates (rank 1; x and y are NaN).
 | `channel_water_<sp>__mass_concentration` | channels | no | kg m-3 | the day's outflow mass over outflow volume (0 with no outflow) |
 | `channel_water_<sp>__groundwater_exchange_mass_flow_rate` | channels | with a gain | kg s-1 | mass with the groundwater exchange, positive into the channel; a loss takes the outflow's concentration |
 | `channel_water_<sp>__outflow_taken_mass_flow_rate` | channels | no | kg s-1 | mass the outflow share took, at the outflow's concentration |
+| `channel_water_<sp>__withdrawal_mass_flow_rate` | channels | no | kg s-1 | mass a withdrawal took, at the outflow's concentration |
 | `soil_water_sat-zone_top_<sp>__recharge_mass_flow_rate` | aquifers | no | kg s-1 | what SWAT+ takes into the aquifer with recharge (`no3_rchg` × area for nitrate) |
 | `point-source_water_<sp>__mass_flow_rate` | recall objects | daily ones, inside their records | kg s-1 | the recall file's load (0 for a diversion) |
 | `point-source_water_<field>__mass_flow_rate` | recall objects | daily ones, inside their records | kg s-1 | the rest of the recall file's record, as `recall_day.txt` prints it; not settable on a diversion |

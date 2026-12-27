@@ -5,9 +5,15 @@ SWAT+ releases each version supports are in COMPATIBILITY.md.
 
 ## Unreleased
 
+- **A withdrawal that keeps a pass-by flow.** Set `channel_water__withdrawal_volume_flow_rate` for the next day, and with
+  it the flow to leave, `channel_water__pass-by_volume_flow_rate`. SWAT+ takes the volume from that day's own outflow,
+  no more than keeps it at the pass-by flow, which a caller deciding from the day before's flow can't. Intakes along a
+  river each see what the ones above them took. Its sediment, nutrients and salt go with it
+  (`channel_water_<sp>__withdrawal_mass_flow_rate`, `channel_water_sediment__withdrawal_mass_flow_rate`). Nothing set
+  is stock SWAT+, byte for byte. A new SWAT+ executable; states saved by 0.13 to 0.27 load.
 - Fixed: the C++ example, `cpp/examples/passby.cxx`, took more water than it was asked to. It set a share of the reach's
   outflow from the day before's flow, so on a rising river the share came to more than the demand: 187,994 m3 of 88,353
-  wanted, in one run on Osu_1hru. It now sets a volume, as a loss on the channel's exchange.
+  wanted, in one run on Osu_1hru. It now sets a volume.
 - The C++ example can go by today's flow: given a second copy of the project, it runs that copy each day first and never
   leaves the reach below the pass-by flow. Without one it goes by yesterday's, as before, and counts the days the river
   still ended below it (Osu_1hru, 0.001 m3/s kept and 0.002 wanted: none of 5,113 days, against 1,944).

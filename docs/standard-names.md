@@ -109,6 +109,8 @@ The generated reads, one per column of SWAT+'s daily output records (`hru_wb:per
 | `channel_water__transmission_loss_volume_flow_rate` | out | m3 s-1 | new |  | `ch_fp_wb(i)%tl` / 86400 | the routing's own transmission loss | same |
 | `channel_floodplain_water__volume` | out | m3 | new |  | `fp_stor(i)%flo` | water on the channel's floodplain | `channel_water__floodplain_volume` |
 | `channel_water__diversion_volume_flow_rate` | out | m3 s-1 | new |  | `ht2%flo` before `wallo_control` less after | water allocation's take from the channel | same |
+| `channel_water__withdrawal_volume_flow_rate` | in and out | m3 s-1 | new |  | volume of `ht2%flo` taken (`exch_channel`) | what a withdrawal takes, no more than leaves the pass-by flow | new in 0.28.0 |
+| `channel_water__pass-by_volume_flow_rate` | in and out | m3 s-1 | new |  | the `ht2%flo` a withdrawal has to leave (`exch_channel`) | the flow a withdrawal leaves | new in 0.28.0 |
 | `channel_water_sulfate__mass_concentration` | out | kg m-3 | new |  | `obcs(iob)%hd(1)%salt(k)` over `ob(iob)%hd(1)%flo` | the day's outflow concentration of sulfate | `channel_water_so4__mass_concentration` |
 | `channel_water_calcium__mass_concentration` | out | kg m-3 | new |  | `obcs(iob)%hd(1)%salt(k)` over `ob(iob)%hd(1)%flo` | the day's outflow concentration of calcium | `channel_water_ca__mass_concentration` |
 | `channel_water_magnesium__mass_concentration` | out | kg m-3 | new |  | `obcs(iob)%hd(1)%salt(k)` over `ob(iob)%hd(1)%flo` | the day's outflow concentration of magnesium | `channel_water_mg__mass_concentration` |
@@ -159,6 +161,16 @@ The generated reads, one per column of SWAT+'s daily output records (`hru_wb:per
 | `channel_water_bicarbonate__outflow_taken_mass_flow_rate` | out | kg s-1 | new |  | share of `hcs2%salt(k)` taken (`exch_channel_cs`) | bicarbonate the outflow share took | `channel_water_hco3__outflow_taken_mass_rate` |
 | `channel_water_nitrate-as-nitrogen__outflow_taken_mass_flow_rate` | out | kg s-1 | new |  | share of `ht2%no3` taken (`exch_channel`) | nitrate (as N) the outflow share took | `channel_water_no3__outflow_taken_mass_rate` |
 | `channel_water_phosphorus~soluble__outflow_taken_mass_flow_rate` | out | kg s-1 | new |  | share of `ht2%solp` taken (`exch_channel`) | soluble P the outflow share took | `channel_water_solp__outflow_taken_mass_rate` |
+| `channel_water_sulfate__withdrawal_mass_flow_rate` | out | kg s-1 | new |  | share of `hcs2%salt(k)` taken (`exch_channel_cs`) | sulfate a withdrawal took | new in 0.28.0 |
+| `channel_water_calcium__withdrawal_mass_flow_rate` | out | kg s-1 | new |  | share of `hcs2%salt(k)` taken (`exch_channel_cs`) | calcium a withdrawal took | new in 0.28.0 |
+| `channel_water_magnesium__withdrawal_mass_flow_rate` | out | kg s-1 | new |  | share of `hcs2%salt(k)` taken (`exch_channel_cs`) | magnesium a withdrawal took | new in 0.28.0 |
+| `channel_water_sodium__withdrawal_mass_flow_rate` | out | kg s-1 | new |  | share of `hcs2%salt(k)` taken (`exch_channel_cs`) | sodium a withdrawal took | new in 0.28.0 |
+| `channel_water_potassium__withdrawal_mass_flow_rate` | out | kg s-1 | new |  | share of `hcs2%salt(k)` taken (`exch_channel_cs`) | potassium a withdrawal took | new in 0.28.0 |
+| `channel_water_chloride__withdrawal_mass_flow_rate` | out | kg s-1 | new |  | share of `hcs2%salt(k)` taken (`exch_channel_cs`) | chloride a withdrawal took | new in 0.28.0 |
+| `channel_water_carbonate__withdrawal_mass_flow_rate` | out | kg s-1 | new |  | share of `hcs2%salt(k)` taken (`exch_channel_cs`) | carbonate a withdrawal took | new in 0.28.0 |
+| `channel_water_bicarbonate__withdrawal_mass_flow_rate` | out | kg s-1 | new |  | share of `hcs2%salt(k)` taken (`exch_channel_cs`) | bicarbonate a withdrawal took | new in 0.28.0 |
+| `channel_water_nitrate-as-nitrogen__withdrawal_mass_flow_rate` | out | kg s-1 | new |  | share of `ht2%no3` taken (`exch_channel`) | nitrate (as N) a withdrawal took | new in 0.28.0 |
+| `channel_water_phosphorus~soluble__withdrawal_mass_flow_rate` | out | kg s-1 | new |  | share of `ht2%solp` taken (`exch_channel`) | soluble P a withdrawal took | new in 0.28.0 |
 | `point-source_water_sediment__mass_flow_rate` | in and out | kg s-1 | new |  | `recall(i)%hd(day,yr)%sed` (t/day) | a point source's load of sediment | `point_source_water_sed__mass_flow_rate` |
 | `point-source_water_nitrogen~organic__mass_flow_rate` | in and out | kg s-1 | new |  | `recall(i)%hd(day,yr)%orgn` (kg/day) | a point source's load of organic N | `point_source_water_orgn__mass_flow_rate` |
 | `point-source_water_phosphorus~organic__mass_flow_rate` | in and out | kg s-1 | new |  | `recall(i)%hd(day,yr)%sedp` (kg/day) | a point source's load of organic P | `point_source_water_sedp__mass_flow_rate` |
@@ -182,6 +194,7 @@ The generated reads, one per column of SWAT+'s daily output records (`hru_wb:per
 | `channel_water_sediment__bed_erosion_mass_flow_rate` | out | kg s-1 | new |  | `ch_sed_bud(i)%bed_ero` (t) | sediment eroded from the bed | `channel_water_sed__bed_erosion_mass_rate` |
 | `channel_water_sediment__seepage_mass_flow_rate` | out | kg s-1 | new |  | share of `ch_stor(i)%sed` the transmission loss takes (`exch_channel_seep`) | sediment lost with the channel's seepage | `channel_water_sed__seepage_mass_rate` |
 | `channel_water_sediment__outflow_taken_mass_flow_rate` | out | kg s-1 | new |  | share of `ht2%sed` taken (`exch_channel`) | sediment the outflow share took | `channel_water_sed__outflow_taken_mass_rate` |
+| `channel_water_sediment__withdrawal_mass_flow_rate` | out | kg s-1 | new |  | share of `ht2%sed` taken (`exch_channel`) | sediment a withdrawal took | new in 0.28.0 |
 | `channel_water_sediment__groundwater_exchange_mass_flow_rate` | out | kg s-1 | new |  | a loss's share of `ht2%sed` (`exch_channel`) | sediment a groundwater loss took; negative, out of the channel | `channel_water_sed__groundwater_mass_exchange_rate` |
 | `channel_water_sediment__mass` | out | kg | new |  | `ch_stor(i)%sed + fp_stor(i)%sed` (t) | sediment stored in the channel and its floodplain | `channel_water_sed__mass` |
 | `land_surface_water__runoff_curve_number` | in and out | 1 | new |  | `cnday(j)` | the curve number the day's runoff took | same |

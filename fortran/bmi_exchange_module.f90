@@ -47,6 +47,11 @@
 !!    model's recharge under a closed depression the channel ends in. The
 !!    volume and mass taken are read after the day.
 !!
+!!    A withdrawal can be set for the next day too, with the flow it has to
+!!    leave (exch_channel): the volume set, no more than keeps the day's own
+!!    outflow at the pass-by flow. SWAT+ holds it to that day's flow, which a
+!!    caller can't know before the day runs.
+!!
 !!    Some reads are counted where SWAT+ does something it keeps no record
 !!    of: what a decision table's irrigate action, or a paddy's scheduled
 !!    irrigation (irrp), takes from a channel or a reservoir, by source and
@@ -109,8 +114,9 @@
       logical :: ended = .false.          !! the simulation has ended (exch_end)
       integer, parameter :: unit_max = 1000000   !! highest unit number branch looks at
       character(len=80) :: paused_line = ""      !! the last @paused reply
-      character(len=16), parameter :: state_magic = "SWXSTATE-15"
-      !! states saved by 0.23 (SWXSTATE-14) load too, without the daily curve number (cn_*), which
+      character(len=16), parameter :: state_magic = "SWXSTATE-16"
+      !! states saved by 0.24-0.27 (SWXSTATE-15) load too, without the withdrawals (chw_*, chp_*), which
+      !! load as nothing set and nothing taken; states saved by 0.23 (SWXSTATE-14) load too, without the daily curve number (cn_*), which
       !! loads as none set and none computed the day saved; states saved by 0.22 (SWXSTATE-13) load too, without the channel surface option
       !! (exch_cha_land), which loads as "swat", SWAT+'s own; states saved by 0.21 (SWXSTATE-12) load too, without a point source's other fields
       !! (rcf_*), which load as nothing set; states saved by 0.18-0.20 (SWXSTATE-11) load too,
@@ -120,6 +126,7 @@
       !! sat_day), 8 without the soil cover (cov_*) as well, 7 without the irrigation applied
       !! from outside (ira_*) as well, and 6 without the irrigation withdrawals (irr_*) as
       !! well, which load as zero, or as nothing set
+      character(len=16), parameter :: state_magic_15 = "SWXSTATE-15"
       character(len=16), parameter :: state_magic_14 = "SWXSTATE-14"
       character(len=16), parameter :: state_magic_13 = "SWXSTATE-13"
       character(len=16), parameter :: state_magic_12 = "SWXSTATE-12"
@@ -175,6 +182,18 @@
       real, dimension(:), allocatable :: chf_now         !! the day's fraction, taken after routing
       real, dimension(:), allocatable :: chf_day         !! m3 taken, the day just done
       real, dimension(:), allocatable :: chf_rto         !! the fraction of the day's outflow it took
+      !! a withdrawal from a channel's outflow and the flow it has to leave, for one day (exch_channel)
+      real, dimension(:), allocatable :: chw_set         !! m3/day to take, set for the next day
+      logical, dimension(:), allocatable :: chw_on
+      real, dimension(:), allocatable :: chp_set         !! m3/day to leave, set for the next day
+      logical, dimension(:), allocatable :: chp_on
+      real, dimension(:), allocatable :: chw_now         !! the day's, taken after routing
+      real, dimension(:), allocatable :: chp_now
+      real, dimension(:), allocatable :: chw_day         !! m3 withdrawn, the day just done
+      real, dimension(:), allocatable :: chp_day         !! m3 it had to leave, the day just done
+      real, dimension(:), allocatable :: chw_rto         !! the fraction of the day's outflow it took
+      real, dimension(:,:), allocatable :: chm_wdr       !! kg withdrawn by species, the day just done
+      real, dimension(:), allocatable :: chs_wdr         !! t of sediment withdrawn, the day just done
       !! what SWAT+'s water allocation took from a channel's routed outflow, by grid index
       !! (exch_channel_div_before and _after, around sd_channel_control3's wallo_control)
       real, dimension(:), allocatable :: chd_before      !! m3, the outflow just before it
@@ -317,7 +336,7 @@
       integer, parameter :: rcf_fam = 8                   !! a point source's other fields (rcf_name)
       !! a channel's sediment budget for the day just done, read-only (values_of); the last is
       !! the store, in kg, the rest kg s-1
-      integer, parameter :: n_sbud = 10
+      integer, parameter :: n_sbud = 11
       character(len=64), dimension(n_sbud), parameter :: sbud_name = [character(len=64) ::  &
             "channel_entrance_water_x-section_sediment__mass_flow_rate",                    &
             "channel_exit_water_x-section_sediment__mass_flow_rate",                        &
@@ -327,9 +346,10 @@
             "channel_water_sediment__bed_erosion_mass_flow_rate",                           &
             "channel_water_sediment__seepage_mass_flow_rate",                               &
             "channel_water_sediment__outflow_taken_mass_flow_rate",                         &
+            "channel_water_sediment__withdrawal_mass_flow_rate",                            &
             "channel_water_sediment__groundwater_exchange_mass_flow_rate",                  &
             "channel_water_sediment__mass"]
-      integer, parameter :: nbase = 68
+      integer, parameter :: nbase = 70
       character(len=80), dimension(nbase), parameter :: base_name = [character(len=80) ::     &
             "channel_exit_water_x-section__volume_flow_rate",                               &
             "channel_water__volume",                                                        &
@@ -398,7 +418,9 @@
             "channel_water__outflow_taken_volume_flow_rate",                                &
             "channel_water__transmission_loss_volume_flow_rate",                            &
             "channel_floodplain_water__volume",                                             &
-            "channel_water__diversion_volume_flow_rate"]
+            "channel_water__diversion_volume_flow_rate",                                    &
+            "channel_water__withdrawal_volume_flow_rate",                                   &
+            "channel_water__pass-by_volume_flow_rate"]
       character(len=8), dimension(nbase), parameter :: base_grid = [character(len=8) ::      &
             "cha", "cha", "cha", "aqu", "aqu", "aqu", "aqu", "rec", "pou", "pou",    &
             "cha", "cha", "hly", "hru", "hru", "hru", "hru", "hru",                  &
@@ -407,7 +429,7 @@
             "res", "res", "res", "res", "res", "res", "res", "res",                  &
             "cha", "res", "hru", "hru", "hru", "hru", "hru",                         &
             "hru", "hru", "hru", "hru", "hly", "hru", "hru",                         &
-            "hru", "hru", "hru", "cha", "cha", "cha", "cha", "cha"]
+            "hru", "hru", "hru", "cha", "cha", "cha", "cha", "cha", "cha", "cha"]
       character(len=8), dimension(nbase), parameter :: base_units = [character(len=8) ::     &
             "m3 s-1", "m3", "m3 s-1", "m3", "m", "m3 s-1", "m s-1", "m3 s-1", "m3 s-1", "m3 s-1", &
             "m", "m3 s-1", "degC", "m", "m s-1", "m s-1", "m s-1", "m",                  &
@@ -416,7 +438,7 @@
             "m3 s-1", "m3", "m2", "m3 s-1", "m3 s-1", "m3 s-1", "m3 s-1", "m3 s-1", "m3 s-1",   &
             "m3 s-1", "m3 s-1", "m3 s-1", "m3 s-1", "m3 s-1", "kg s-1", "kg s-1",               &
             "kg m-2", "kg m-2", "kg m-2", "kg m-2", "1", "m s-1", "m s-1",               &
-            "m s-1", "m s-1", "m s-1", "1", "m3 s-1", "m3 s-1", "m3", "m3 s-1"]
+            "m s-1", "m s-1", "m s-1", "1", "m3 s-1", "m3 s-1", "m3", "m3 s-1", "m3 s-1", "m3 s-1"]
       character(len=3), dimension(nbase), parameter :: base_role = [character(len=3) ::      &
             "out", "out", "out", "out", "out", "out", "out", "in", "in", "out",  &
             "out", "in", "in", "out", "out", "out", "out", "out",                    &
@@ -425,22 +447,24 @@
             "out", "out", "out", "out", "out", "out", "out", "in",                   &
             "out", "out", "out", "in", "in", "in", "in",                             &
             "in", "out", "out", "out", "in", "out", "out",                           &
-            "out", "out", "out", "in", "out", "out", "out", "out"]
+            "out", "out", "out", "in", "out", "out", "out", "out", "in", "in"]
       !! chemistry families: <prefix><species><suffix>, the species spelled out (sp_word)
-      integer, parameter :: fam_conc = 1, fam_exch = 2, fam_rchg = 3, fam_load = 4, fam_take = 5
-      integer, parameter :: n_fam = 5
+      integer, parameter :: fam_conc = 1, fam_exch = 2, fam_rchg = 3, fam_load = 4, fam_take = 5, &
+                            fam_wdr = 6
+      integer, parameter :: n_fam = 6
       character(len=24), dimension(n_fam), parameter :: fam_prefix = [character(len=24) ::  &
             "channel_water_", "channel_water_", "soil_water_sat-zone_top_", "point-source_water_", &
-            "channel_water_"]
+            "channel_water_", "channel_water_"]
       character(len=40), dimension(n_fam), parameter :: fam_suffix = [character(len=40) ::  &
             "__mass_concentration", "__groundwater_exchange_mass_flow_rate",               &
-            "__recharge_mass_flow_rate", "__mass_flow_rate", "__outflow_taken_mass_flow_rate"]
+            "__recharge_mass_flow_rate", "__mass_flow_rate", "__outflow_taken_mass_flow_rate", &
+            "__withdrawal_mass_flow_rate"]
       character(len=8), dimension(n_fam), parameter :: fam_grid = [character(len=8) ::      &
-            "cha", "cha", "aqu", "rec", "cha"]
+            "cha", "cha", "aqu", "rec", "cha", "cha"]
       character(len=8), dimension(n_fam), parameter :: fam_units = [character(len=8) ::     &
-            "kg m-3", "kg s-1", "kg s-1", "kg s-1", "kg s-1"]
+            "kg m-3", "kg s-1", "kg s-1", "kg s-1", "kg s-1", "kg s-1"]
       character(len=3), dimension(n_fam), parameter :: fam_role = [character(len=3) ::      &
-            "out", "in", "out", "in", "out"]
+            "out", "in", "out", "in", "out", "out"]
       integer :: nvar = 0
       character(len=64), dimension(8), parameter :: mass_names = [character(len=64) ::        &
             "land_vegetation__mass-per-area_density",                                       &
@@ -621,6 +645,16 @@
       allocate (chf_now(sp_ob%chandeg), source = 0.)
       allocate (chf_day(sp_ob%chandeg), source = 0.)
       allocate (chf_rto(sp_ob%chandeg), source = 0.)
+      allocate (chw_set(sp_ob%chandeg), source = 0.)
+      allocate (chw_on(sp_ob%chandeg), source = .false.)
+      allocate (chp_set(sp_ob%chandeg), source = 0.)
+      allocate (chp_on(sp_ob%chandeg), source = .false.)
+      allocate (chw_now(sp_ob%chandeg), source = 0.)
+      allocate (chp_now(sp_ob%chandeg), source = 0.)
+      allocate (chw_day(sp_ob%chandeg), source = 0.)
+      allocate (chp_day(sp_ob%chandeg), source = 0.)
+      allocate (chw_rto(sp_ob%chandeg), source = 0.)
+      allocate (chs_wdr(sp_ob%chandeg), source = 0.)
       allocate (chd_before(sp_ob%chandeg), source = 0.)
       allocate (chd_day(sp_ob%chandeg), source = 0.)
       allocate (chs_seep(sp_ob%chandeg), source = 0.)
@@ -685,6 +719,7 @@
       allocate (chm_day(n_sp, sp_ob%chandeg), source = 0.)
       allocate (chm_wait(max(n_salt, 1), sp_ob%chandeg), source = 0.)
       allocate (chm_take(n_sp, sp_ob%chandeg), source = 0.)
+      allocate (chm_wdr(n_sp, sp_ob%chandeg), source = 0.)
       allocate (rcm_flo(n_sp, sp_ob%recall), source = 0.)
       allocate (rcm_on(n_sp, sp_ob%recall), source = .false.)
       allocate (rcf_flo(n_rcf, sp_ob%recall), source = 0.)
@@ -913,6 +948,13 @@
         chf_now(i) = 0.
         if (chf_on(i)) chf_now(i) = chf_frc(i)
         chf_on(i) = .false.
+        !! a withdrawal and the flow it has to leave (exch_channel)
+        chw_now(i) = 0.
+        chp_now(i) = 0.
+        if (chw_on(i)) chw_now(i) = chw_set(i)
+        if (chp_on(i)) chp_now(i) = chp_set(i)
+        chw_on(i) = .false.
+        chp_on(i) = .false.
       end do
 
       !! a reservoir's gain joins its inflow (exch_res_in), its loss goes after SWAT+'s
@@ -990,8 +1032,9 @@
 !!    called in sd_channel_control3 after routing and water allocation, before
 !!    the outflow is set: takes a set share of the day's outflow out of the
 !!    network, then a set groundwater loss from what is left, no more than is
-!!    there, each with its share of the outflow's sediment and nutrients, and
-!!    counts both as seepage so SWAT+'s printed channel balance still closes;
+!!    there, then a set withdrawal, no more than leaves the pass-by flow set
+!!    with it, each with its share of the outflow's sediment and nutrients, and
+!!    counts all three as seepage so SWAT+'s printed channel balance still closes;
 !!    records what was taken and exchanged. The outflow's salt goes later, once
 !!    SWAT+ has split it between outflow and storage (exch_channel_cs).
 
@@ -1004,6 +1047,8 @@
       real :: taken = 0.
       real :: frt = 0.
       real :: took = 0.
+      real :: drawn = 0.
+      real :: wrt = 0.
 
       if (.not. exch_on) return
       if (ich < lbound(cha_bmi,1) .or. ich > ubound(cha_bmi,1)) return
@@ -1032,6 +1077,25 @@
         ht2 = (1. - rto - frt) * ht2
         ch_wat_d(ich)%seep = ch_wat_d(ich)%seep + taken + took
       end if
+      !! the withdrawal last, so what it leaves is the channel's outflow
+      drawn = 0.
+      wrt = 0.
+      if (chw_now(i) > 0. .and. ht2%flo > chp_now(i)) then
+        drawn = Min(chw_now(i), ht2%flo - chp_now(i))
+        wrt = drawn / ht2%flo
+      end if
+      chm_wdr(n_salt + 1,i) = wrt * ht2%no3
+      chm_wdr(n_salt + 2,i) = wrt * ht2%solp
+      chs_wdr(i) = wrt * ht2%sed
+      if (wrt > 0.) then
+        ht2 = (1. - wrt) * ht2
+        ch_wat_d(ich)%seep = ch_wat_d(ich)%seep + drawn
+      end if
+      chw_rto(i) = (1. - rto - frt) * wrt                 !of the outflow before all three, as rto and frt
+      chw_day(i) = drawn
+      chp_day(i) = chp_now(i)
+      chw_now(i) = 0.
+      chp_now(i) = 0.
       chx_rto(i) = rto
       chx_day(i) = chx_gain(i) - taken
       chx_gain(i) = 0.
@@ -1254,10 +1318,10 @@
       subroutine exch_channel_cs (ich)
 
 !!    called in sd_channel_control3 after SWAT+ splits the channel's salt and
-!!    other constituents between outflow (hcs2) and storage: a set loss takes
-!!    the same fraction of the outflow's salt and constituents as of its
-!!    water (exch_channel), counted as seepage as SWAT+ counts its own
-!!    seepage's; records the salt exchanged
+!!    other constituents between outflow (hcs2) and storage: a set loss, share
+!!    or withdrawal takes the same fraction of the outflow's salt and
+!!    constituents as of its water (exch_channel), counted as seepage as SWAT+
+!!    counts its own seepage's; records the salt each took
 
       use constituent_mass_module, only : hcs2, cs_db
       use ch_salt_module, only : chsalt_d
@@ -1268,6 +1332,7 @@
       integer :: k = 0
       real :: taken = 0.
       real :: took = 0.
+      real :: drawn = 0.
 
       if (.not. exch_on) return
       if (ich < lbound(cha_bmi,1) .or. ich > ubound(cha_bmi,1)) return
@@ -1277,23 +1342,27 @@
       do k = 1, n_salt
         taken = chx_rto(i) * hcs2%salt(k)
         took = chf_rto(i) * hcs2%salt(k)
-        if (taken + took > 0.) then
-          hcs2%salt(k) = hcs2%salt(k) - taken - took
-          chsalt_d(ich)%salt(k)%seep = chsalt_d(ich)%salt(k)%seep + taken + took
+        drawn = chw_rto(i) * hcs2%salt(k)
+        if (taken + took + drawn > 0.) then
+          hcs2%salt(k) = hcs2%salt(k) - taken - took - drawn
+          chsalt_d(ich)%salt(k)%seep = chsalt_d(ich)%salt(k)%seep + taken + took + drawn
         end if
         chm_day(k,i) = chm_gain(k,i) - taken
         chm_take(k,i) = took
+        chm_wdr(k,i) = drawn
       end do
       do k = 1, cs_db%num_cs
         taken = chx_rto(i) * hcs2%cs(k)
         took = chf_rto(i) * hcs2%cs(k)
-        if (taken + took > 0.) then
-          hcs2%cs(k) = hcs2%cs(k) - taken - took
-          chcs_d(ich)%cs(k)%seep = chcs_d(ich)%cs(k)%seep + taken + took
+        drawn = chw_rto(i) * hcs2%cs(k)
+        if (taken + took + drawn > 0.) then
+          hcs2%cs(k) = hcs2%cs(k) - taken - took - drawn
+          chcs_d(ich)%cs(k)%seep = chcs_d(ich)%cs(k)%seep + taken + took + drawn
         end if
       end do
       chx_rto(i) = 0.
       chf_rto(i) = 0.
+      chw_rto(i) = 0.
       chm_gain(:,i) = 0.
 
       return
@@ -2383,6 +2452,7 @@
       write (u) exch_cha_land
       write (u) size(chd_day), chd_day
       write (u) size(cn_set), cn_set, cn_on, cn_day, pe_day
+      write (u) size(chw_set), chw_set, chw_on, chp_set, chp_on, chw_day, chp_day, chm_wdr, chs_wdr
       call save_units (u, run_dir)
       call swx_state_save (u)
       write (u) state_magic
@@ -2506,7 +2576,7 @@
       end if
       read (u, iostat=ios) magic, digest, load_day
       close (u)
-      if (ios /= 0 .or. (magic /= state_magic .and. magic /= state_magic_14 .and. magic /= state_magic_13 .and. magic /= state_magic_12 .and.     &
+      if (ios /= 0 .or. (magic /= state_magic .and. magic /= state_magic_15 .and. magic /= state_magic_14 .and. magic /= state_magic_13 .and. magic /= state_magic_12 .and.     &
           magic /= state_magic_11 .and.                                                                            &
           magic /= state_magic_10 .and. magic /= state_magic_9 .and.                                                &
           magic /= state_magic_8 .and. magic /= state_magic_7 .and. magic /= state_magic_6)) then
@@ -2744,7 +2814,7 @@
         end if
         read (u) hly_held, s_held, sat_day, nt_day
       end if
-      if (magic == state_magic .or. magic == state_magic_14 .or. magic == state_magic_13 .or.       &
+      if (magic == state_magic .or. magic == state_magic_15 .or. magic == state_magic_14 .or. magic == state_magic_13 .or.       &
           magic == state_magic_12 .or. magic == state_magic_11) then
         read (u) s_msk
       else
@@ -2782,7 +2852,7 @@
         error stop 7
       end if
       read (u) chm_flo, chm_on, chm_day, chm_wait, rcm_flo, rcm_on
-      if (magic == state_magic .or. magic == state_magic_14 .or. magic == state_magic_13 .or.       &
+      if (magic == state_magic .or. magic == state_magic_15 .or. magic == state_magic_14 .or. magic == state_magic_13 .or.       &
           magic == state_magic_12) then
         read (u) n
         if (n /= size(chf_frc)) then
@@ -2794,7 +2864,7 @@
         !! saved by 0.20 or before, when no share of the outflow could be taken: none is set or taken
         chf_frc = 0.; chf_on = .false.; chf_day = 0.; chm_take = 0.
       end if
-      if (magic == state_magic .or. magic == state_magic_14 .or. magic == state_magic_13) then
+      if (magic == state_magic .or. magic == state_magic_15 .or. magic == state_magic_14 .or. magic == state_magic_13) then
         read (u) n, k
         if (n /= n_rcf .or. k /= size(rcf_flo,2)) then
           call reply ("@error the saved state has a different number of point sources")
@@ -2814,7 +2884,7 @@
         !! and before a channel's sediment budget was kept: nothing taken the day saved
         chs_seep = 0.; chs_take = 0.; chs_bud = 0.
       end if
-      if (magic == state_magic .or. magic == state_magic_14) then
+      if (magic == state_magic .or. magic == state_magic_15 .or. magic == state_magic_14) then
         read (u) s_land
       else
         !! saved by 0.22 or before: the channels took rain and evaporation as SWAT+ does
@@ -2835,7 +2905,7 @@
                     ": its folder's settings.toml has to say what it was run with (SWATPLUS_FIXES.md)")
         error stop 7
       end if
-      if (magic == state_magic .or. magic == state_magic_14) then
+      if (magic == state_magic .or. magic == state_magic_15 .or. magic == state_magic_14) then
         read (u) n
         if (n /= size(chd_day)) then
           call reply ("@error the saved state has a different number of channels")
@@ -2846,7 +2916,7 @@
         !! saved by 0.22 or before, before the water allocation's diversion was read: none taken the day saved
         chd_day = 0.
       end if
-      if (magic == state_magic) then
+      if (magic == state_magic .or. magic == state_magic_15) then
         read (u) n
         if (n /= size(cn_set)) then
           call reply ("@error the saved state has a different number of HRUs")
@@ -2858,6 +2928,18 @@
         !! saved day's curve number reads as none computed
         cn_set = 0.; cn_on = .false.; cn_day = ieee_value (0., ieee_quiet_nan)
         pe_day = ieee_value (0., ieee_quiet_nan)
+      end if
+      if (magic == state_magic) then
+        read (u) n
+        if (n /= size(chw_set)) then
+          call reply ("@error the saved state has a different number of channels")
+          error stop 7
+        end if
+        read (u) chw_set, chw_on, chp_set, chp_on, chw_day, chp_day, chm_wdr, chs_wdr
+      else
+        !! saved by 0.27 or before, before a withdrawal could be set: none is set or taken
+        chw_set = 0.; chw_on = .false.; chp_set = 0.; chp_on = .false.
+        chw_day = 0.; chp_day = 0.; chm_wdr = 0.; chs_wdr = 0.
       end if
       call read_units (u)
 
@@ -3006,13 +3088,27 @@
           val(i) = chd_day(i) / 86400.d0                  !m3 -> m3/s
         end do
 
+      case ("channel_water__withdrawal_volume_flow_rate")
+        !! what a set withdrawal took from the day just done's outflow
+        allocate (val(sp_ob%chandeg), source = 0.d0)
+        do i = 1, sp_ob%chandeg
+          val(i) = chw_day(i) / 86400.d0                  !m3 -> m3/s
+        end do
+
+      case ("channel_water__pass-by_volume_flow_rate")
+        !! the flow the day just done's withdrawal had to leave
+        allocate (val(sp_ob%chandeg), source = 0.d0)
+        do i = 1, sp_ob%chandeg
+          val(i) = chp_day(i) / 86400.d0                  !m3 -> m3/s
+        end do
+
       case ("channel_water__outflow_taken_fraction")
         !! the share taken on the day just done: taken over the outflow before it (0 with no outflow)
         allocate (val(sp_ob%chandeg), source = 0.d0)
         do i = 1, sp_ob%chandeg
           val(i) = 0.d0
           if (chf_day(i) > 0.) val(i) = chf_day(i) / (chf_day(i) + ch_out_d(ob(sp_ob1%chandeg + i - 1)%num)%flo  &
-                                                   * 86400.d0 - Min(0., chx_day(i)))
+                                                   * 86400.d0 - Min(0., chx_day(i)) + chw_day(i))
         end do
 
       case ("soil_layer__temperature")
@@ -3134,10 +3230,11 @@
             "channel_water_sediment__bed_erosion_mass_flow_rate",                                          &
             "channel_water_sediment__seepage_mass_flow_rate",                                              &
             "channel_water_sediment__outflow_taken_mass_flow_rate",                                        &
+            "channel_water_sediment__withdrawal_mass_flow_rate",                                           &
             "channel_water_sediment__groundwater_exchange_mass_flow_rate", "channel_water_sediment__mass")
         !! the channel's sediment budget for the day just done, as SWAT+ keeps it (ch_sed_bud,
         !! sd_chanbud_day.txt, set in sd_channel_control3; kept by exch_record), with what SWAT+'s seepage and the
-        !! wrapper's outflow share and groundwater loss took (chs_seep, chs_take), t/day ->
+        !! wrapper's outflow share, groundwater loss and withdrawal took (chs_seep, chs_take, chs_wdr), t/day ->
         !! kg/s; and the sediment stored in the channel and its floodplain at the end of the
         !! day, t -> kg
         allocate (val(sp_ob%chandeg), source = 0.d0)
@@ -3153,6 +3250,7 @@
           case ("channel_water_sediment__bed_erosion_mass_flow_rate");           val(i) = chs_bud(6,i)
           case ("channel_water_sediment__seepage_mass_flow_rate");               val(i) = chs_seep(i)
           case ("channel_water_sediment__outflow_taken_mass_flow_rate");         val(i) = chs_take(1,i)
+          case ("channel_water_sediment__withdrawal_mass_flow_rate");            val(i) = chs_wdr(i)
           case ("channel_water_sediment__groundwater_exchange_mass_flow_rate");  val(i) = - chs_take(2,i)
           case default;                                                val(i) = ch_stor(k)%sed + fp_stor(k)%sed
           end select
@@ -3459,6 +3557,12 @@
           val(i) = chm_take(k,i) / 86400.d0               !kg/day -> kg/s
         end do
 
+      case (fam_wdr)
+        allocate (val(sp_ob%chandeg), source = 0.d0)
+        do i = 1, sp_ob%chandeg
+          val(i) = chm_wdr(k,i) / 86400.d0                !kg/day -> kg/s
+        end do
+
       case (fam_rchg)
         allocate (val(sp_ob%aqu), source = 0.d0)
         do i = 1, sp_ob%aqu
@@ -3754,6 +3858,23 @@
         if (keep) then
           chf_frc(i) = real(v)
           chf_on(i) = .true.
+        end if
+
+      case ("channel_water__withdrawal_volume_flow_rate", "channel_water__pass-by_volume_flow_rate")
+        call check_exchange (i, msg)
+        if (msg /= "") return
+        if (v < 0.d0) then
+          msg = "a withdrawal and the flow it leaves are zero or more"
+          return
+        end if
+        if (keep) then
+          if (name == "channel_water__withdrawal_volume_flow_rate") then
+            chw_set(i) = real(v * 86400.d0)                 !m3/s -> m3/day
+            chw_on(i) = .true.
+          else
+            chp_set(i) = real(v * 86400.d0)
+            chp_on(i) = .true.
+          end if
         end if
 
       case ("reservoir_water__groundwater_exchange_volume_flow_rate")
