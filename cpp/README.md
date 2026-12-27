@@ -82,6 +82,10 @@ The library exports `bmi_model_create` and `bmi_model_destroy`, the two C functi
 `tests/load_library.cxx` loads it that way. It hasn't been run inside NextGen, which assigns models to catchments, where
 a SWAT+ project is a whole basin.
 
+BMI has no function for the names of a grid's objects, so the library exports a third, `bmi_model_object_names(model,
+grid)`: SWAT+'s names for the grid's channels, HRUs or aquifers, one a line in grid order, or null if there is no such
+grid. `GetGridObjectNames` is the same for a program that includes the header.
+
 ## Tests
 
 `tests/test_cpp.py` builds the library and runs with the rest of the suite (`uv run pytest`). It runs the same script of

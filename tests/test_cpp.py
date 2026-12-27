@@ -292,13 +292,14 @@ def test_run_folders_can_be_kept_inside_the_project(built):
 
 
 def test_loaded_as_a_framework_loads_it(built):
-    """Through dlopen and bmi::Bmi alone, two models at once, one of them destroyed without Finalize."""
+    """Through dlopen and bmi::Bmi alone, two models at once, one of them destroyed without Finalize; and the names of
+    a grid's objects, which bmi::Bmi has no function for."""
     need(EXCHANGE)
     runs = [project("Osu_1hru", f"cpp-load-{k}", years=(2010, 2010)) for k in "ab"]
     library = next(p for p in BUILD.glob("libswatplusbmi.*") if p.suffix in (".dylib", ".so"))
     r = subprocess.run([str(built / "load_library"), str(library), *map(str, runs), QOUT], capture_output=True,
                        text=True, timeout=120, env={**os.environ, "SWATPLUS_EXCHANGE": str(EXCHANGE)})
-    assert (r.returncode, r.stdout) == (0, "365 days\n"), r.stderr
+    assert (r.returncode, r.stdout) == (0, "cha01\n365 days\n"), r.stderr
     assert (runs[0] / "success.fin").exists()
 
 
