@@ -23,8 +23,8 @@ int main() {
 }
 ```
 
-[examples/passby.cxx](examples/passby.cxx) is a river intake with a pass-by rule. It decides each day from what the reach
-did the day before, takes no more than it needs, and counts the days the river still ended below the pass-by flow.
+[examples/passby.cxx](examples/passby.cxx) is a river intake that keeps a pass-by flow. It goes by today's flow, from a
+second copy of the basin that runs each day first, or by yesterday's, as some permits do.
 
 ## Build
 
@@ -33,7 +33,7 @@ From the root of the repository, with SWAT+'s exchange executable built first (`
 ```bash
 cmake -S cpp -B build/cpp -DCMAKE_BUILD_TYPE=Release
 cmake --build build/cpp
-SWATPLUS_EXCHANGE=$PWD/bin/swatplus-62.0.1-exchange build/cpp/passby path/to/TxtInOut 0.001 0.002
+SWATPLUS_EXCHANGE=$PWD/bin/swatplus-62.0.1-exchange build/cpp/passby path/to/TxtInOut 0.001 0.002 path/to/copy
 ```
 
 Configuring needs Python 3.11 or later, for the hash that ties the library to its SWAT+ executable (below). The
