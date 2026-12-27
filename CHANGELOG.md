@@ -3,6 +3,13 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
+## Unreleased
+
+- Fixed: the C++ example, `cpp/examples/passby.cxx`, took more water than it was asked to. It set a share of the reach's
+  outflow from the day before's flow, so on a rising river the share came to more than the demand: 187,994 m3 of 88,353
+  wanted, in one run on Osu_1hru. It now sets a volume, as a loss on the channel's exchange, and counts the days the
+  river still ended below the pass-by flow. The wrapper and the Python package are unchanged.
+
 ## 0.27.0 (2026-12-26)
 
 - A C++ wrapper, in `cpp/` ([cpp/README.md](cpp/README.md)): `swatplus_bmi::SwatPlusBmi`, a BMI 2.0 model against CSDMS's

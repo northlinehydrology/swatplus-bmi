@@ -23,8 +23,8 @@ int main() {
 }
 ```
 
-[examples/passby.cxx](examples/passby.cxx) is a river intake that keeps a pass-by flow, deciding each day from what the
-reach did the day before.
+[examples/passby.cxx](examples/passby.cxx) is a river intake with a pass-by rule. It decides each day from what the reach
+did the day before, takes no more than it needs, and counts the days the river still ended below the pass-by flow.
 
 ## Build
 

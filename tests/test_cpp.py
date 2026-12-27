@@ -314,15 +314,20 @@ def test_csdms_conformance(built, name):
     assert "every stage, C++" in r.stdout and r.stdout.count(" passed") == 4, r.stdout[-4000:]
 
 
-def test_example_keeps_the_passby_flow(built):
+@pytest.mark.parametrize("pass_by, demand", [("0.001", "0.002"), ("0.0001", "0.0002"), ("0", "0.0002")])
+def test_example_takes_no_more_than_it_wants(built, pass_by, demand):
+    """On any day, a rising river's among them: a share of the flow set from the day before would take more."""
     need(EXCHANGE)
     run = project("Osu_1hru", "cpp-passby", years=(2010, 2011))
-    r = subprocess.run([str(built / "passby"), str(run), "0.001", "0.002"], capture_output=True, text=True,
+    r = subprocess.run([str(built / "passby"), str(run), pass_by, demand], capture_output=True, text=True,
                        timeout=120, env={**os.environ, "SWATPLUS_EXCHANGE": str(EXCHANGE)})
     assert r.returncode == 0, r.stderr
-    days, took, wanted, cut = map(float, re.fullmatch(
-        r"(\S+) days: took (\S+) m3 of (\S+) m3 wanted; cut back on (\S+) days\n", r.stdout).groups())
+    days, took, wanted, most, cut, below = map(float, re.fullmatch(
+        r"(\S+) days: took (\S+) m3 of (\S+) m3 wanted, at most (\S+) m3/s in a day\n"
+        r"cut back on (\S+) days; (\S+) days ended below the pass-by flow with water taken\n", r.stdout).groups())
     assert days == 730 and 0 < took < wanted and 0 < cut < days
+    assert 0 < most <= float(demand) * (1 + 1e-5)      # printed to six digits
+    assert 0 < below < days if float(pass_by) else below == 0      # the rule looks a day back
 
 
 # -- configs ---------------------------------------------------------------------------------------------------------
