@@ -314,15 +314,36 @@ def test_csdms_conformance(built, name):
     assert "every stage, C++" in r.stdout and r.stdout.count(" passed") == 4, r.stdout[-4000:]
 
 
-def test_example_keeps_the_passby_flow(built):
-    need(EXCHANGE)
-    run = project("Osu_1hru", "cpp-passby", years=(2010, 2011))
-    r = subprocess.run([str(built / "passby"), str(run), "0.001", "0.002"], capture_output=True, text=True,
-                       timeout=120, env={**os.environ, "SWATPLUS_EXCHANGE": str(EXCHANGE)})
+def passby(built, *args) -> tuple[float, ...]:
+    r = subprocess.run([str(built / "passby"), *map(str, args)], capture_output=True, text=True, timeout=120,
+                       env={**os.environ, "SWATPLUS_EXCHANGE": str(EXCHANGE)})
     assert r.returncode == 0, r.stderr
-    days, took, wanted, cut = map(float, re.fullmatch(
-        r"(\S+) days: took (\S+) m3 of (\S+) m3 wanted; cut back on (\S+) days\n", r.stdout).groups())
-    assert days == 730 and 0 < took < wanted and 0 < cut < days
+    return tuple(map(float, re.fullmatch(
+        r"(\S+) days: took (\S+) m3 of (\S+) m3 wanted, at most (\S+) m3/s in a day\n"
+        r"cut back on (\S+) days; (\S+) days ended below the pass-by flow with water taken\n", r.stdout).groups()))
+
+
+@pytest.mark.parametrize("pass_by, demand", [("0.001", "0.002"), ("0.0001", "0.0002"), ("0", "0.0002")])
+def test_example_intake(built, pass_by, demand):
+    """It takes no more than it wants on any day, a rising river's among them (a share of the flow set from the day
+    before would), and going by today's flow it never leaves the reach below the pass-by flow."""
+    need(EXCHANGE)
+    run, copy = (project("Osu_1hru", f"cpp-passby{n}", years=(2010, 2011)) for n in ("", "-untouched"))
+    yesterday = passby(built, run, pass_by, demand)
+    today = passby(built, run, pass_by, demand, copy)
+    for days, took, wanted, most, cut, _ in (yesterday, today):
+        assert days == 730 and 0 < took < wanted and 0 < cut < days
+        assert 0 < most <= float(demand) * (1 + 1e-5)      # printed to six digits
+    assert today[-1] == 0
+    assert (yesterday[-1] > 0) == (float(pass_by) > 0)     # a river that drops overnight
+    assert today[1] > yesterday[1]
+
+
+def test_example_needs_a_copy_of_its_own(built):
+    run = project("Osu_1hru", "cpp-passby", years=(2010, 2011))
+    r = subprocess.run([str(built / "passby"), str(run), "0.001", "0.002", f"{run}/."], capture_output=True, text=True,
+                       timeout=60)
+    assert r.returncode == 2 and "has to be another folder" in r.stderr
 
 
 # -- configs ---------------------------------------------------------------------------------------------------------
