@@ -1611,8 +1611,9 @@ ones swatplus-bmi patches are listed in [SWATPLUS_FIXES.md](../SWATPLUS_FIXES.md
     The mixing also divides flows in mixed units (HRU water yields in mm,
     unweighted, and m3/s), and `channel_sd_day.txt`'s `water_temp` column
     is the old air-temperature regression, not `ch_temp`'s result (the
-    column before it, headed `null`). (Draft issue in
-    docs/upstream-issue-ch-temp.md.)
+    column before it, headed `null`). Where a channel's first inflow is
+    another channel it reads `hin_d(0)`, out of bounds, into the mixed
+    temperature. (Draft issue in docs/upstream-issue-ch-temp.md.)
 
 13. The salt module can't run with an aquifer or a point source: without
     pesticides `salt_hru_init` writes to `cs_soil%ly`, which only
