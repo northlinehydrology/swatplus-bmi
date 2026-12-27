@@ -115,6 +115,10 @@ class SwatPlusBmi : public bmi::Bmi {
 extern "C" {
 bmi::Bmi* bmi_model_create();
 void bmi_model_destroy(bmi::Bmi* model);
+// GetGridObjectNames for such a program, which has only bmi::Bmi and BMI has no names for a grid's objects: one a line,
+// in grid order. Null if there is no such grid or the model isn't running. The text is good until this thread's next
+// call. The model has to be one bmi_model_create made.
+const char* bmi_model_object_names(bmi::Bmi* model, int grid);
 }
 
 #endif

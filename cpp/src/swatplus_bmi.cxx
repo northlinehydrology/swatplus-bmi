@@ -319,3 +319,15 @@ int SwatPlusBmi::GetObjectIndex(const std::string& name, const std::string& obje
 bmi::Bmi* bmi_model_create() { return new swatplus_bmi::SwatPlusBmi(); }
 
 void bmi_model_destroy(bmi::Bmi* model) { delete model; }
+
+const char* bmi_model_object_names(bmi::Bmi* model, int grid) {
+  thread_local std::string lines;
+  try {
+    lines.clear();
+    for (const std::string& name : static_cast<swatplus_bmi::SwatPlusBmi*>(model)->GetGridObjectNames(grid))
+      lines += name + '\n';
+    return lines.c_str();
+  } catch (const std::exception&) {
+    return nullptr;
+  }
+}
