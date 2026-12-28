@@ -15,6 +15,9 @@
 
 namespace swatplus_bmi {
 
+// A process that isn't a child of this one has ended, whether or not its parent has collected it
+bool Gone(pid_t pid);
+
 // Two named pipes in a folder of their own, removed with this. A branch has opened them once it is connected to.
 class BranchPipes {
  public:

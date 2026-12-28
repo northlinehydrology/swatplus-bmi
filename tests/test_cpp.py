@@ -390,6 +390,12 @@ def test_a_path_swat_cant_be_given_is_refused_and_the_run_goes_on(built):
     assert err.count("SWAT+ can't be given this path") == 3
 
 
+def test_a_process_is_seen_to_end_however_it_is_caught(built):
+    """A branch isn't our child, so its end is looked for. Linux can end it with its /proc file open here."""
+    r = subprocess.run([str(built / "process_end")], capture_output=True, text=True, timeout=300)
+    assert (r.returncode, r.stdout) == (0, "0 of 6000 not seen to end\n"), r.stderr
+
+
 def test_nothing_is_left_to_branch_or_save_at_the_end(built):
     ends = "until 1096\nbranch @-b\nsave @-s\nfinalize\n"
     out, err, run = script_on(built, "ended", ends, folders=["b", "s"])

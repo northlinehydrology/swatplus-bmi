@@ -10,8 +10,6 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
-#include <fstream>
-#include <iterator>
 #include <mutex>
 #include <stdexcept>
 #include <system_error>
@@ -85,16 +83,6 @@ class HoldSigpipe {
 
 int ExitCode(int status) { return WIFEXITED(status) ? WEXITSTATUS(status) : -WTERMSIG(status); }
 
-// Whether a process that isn't our child has ended. A branch is reaped by its parent, or by init once that has gone; in a
-// container without an init it stays a zombie, which counts as ended.
-bool Gone(pid_t pid) {
-  if (::kill(pid, 0) != 0) return true;   // no such process, or the number is another user's by now
-  std::ifstream in("/proc/" + std::to_string(pid) + "/stat");
-  const std::string stat((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-  const std::size_t name_end = stat.rfind(") ");
-  return name_end != std::string::npos && stat.compare(name_end + 2, 1, "Z") == 0;
-}
-
 // Without waiting for the other end, closed on exec, and above 2 as in Pipe
 int OpenPipe(const std::filesystem::path& path, int how) {
   Fd fd;
@@ -113,6 +101,23 @@ void Blocking(int fd) {
 std::mutex start_mutex;  // so one thread's new process can't inherit another's pipes before they are marked
 
 }  // namespace
+
+// Whether a process that isn't our child has ended. A branch is reaped by its parent, or by init once that has gone; in a
+// container without an init it stays a zombie, which counts as ended.
+bool Gone(pid_t pid) {
+  if (::kill(pid, 0) != 0) return true;   // no such process, or the number is another user's by now
+  Fd file;
+  file.fd = ::open(("/proc/" + std::to_string(pid) + "/stat").c_str(), O_RDONLY | O_CLOEXEC);
+  if (file.fd < 0) return ::kill(pid, 0) != 0;   // no /proc (macOS), or it ended since the line above
+  char text[1024];
+  ssize_t n;
+  do n = ::read(file.fd, text, sizeof text);
+  while (n < 0 && errno == EINTR);
+  if (n < 0) return errno == ESRCH || ::kill(pid, 0) != 0;   // it ended with its file open here: a stream would throw
+  const std::string stat(text, static_cast<std::size_t>(n));
+  const std::size_t name_end = stat.rfind(") ");
+  return name_end != std::string::npos && stat.compare(name_end + 2, 1, "Z") == 0;
+}
 
 BranchPipes::BranchPipes() {
   std::string name = (std::filesystem::temp_directory_path() / "swatplus-branch-XXXXXX").string();
