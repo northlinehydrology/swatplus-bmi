@@ -6,11 +6,13 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "process.hxx"
+#include "settings.hxx"
 
 namespace swatplus_bmi {
 
@@ -41,11 +43,26 @@ class Exchange {
 
   // Starts SWAT+ in run_dir and reads its catalog; it is then paused before its first day. Throws ExchangeError if
   // SWAT+ stops, speaks another protocol, or was built from other swatplus-bmi sources than build.
-  Exchange(const std::filesystem::path& exe, const std::filesystem::path& run_dir,
-           const std::vector<std::string>& options, const std::string& build);
+  Exchange(const std::filesystem::path& exe, const std::filesystem::path& run_dir, const Settings& settings,
+           const std::string& build);
+
+  // A copy of this paused SWAT+ (a fork) that goes on in run_dir, made as a copy of the run folder. If it can't be made,
+  // run_dir is removed again and this one goes on.
+  std::unique_ptr<Exchange> Branch(const std::filesystem::path& run_dir);
+
+  // The state at this pause, as a new folder: state.bin, run/ (the run folder), day and settings.toml, as exchange.py's
+  // save_state writes them. If SWAT+ refuses, the folder is removed again and the run goes on.
+  void Save(const std::filesystem::path& folder);
+
+  // A new SWAT+ that goes on from the state saved in folder. run_dir is replaced by the saved run folder.
+  static std::unique_ptr<Exchange> Load(const std::filesystem::path& folder, const std::filesystem::path& exe,
+                                        const std::filesystem::path& run_dir, const Settings& settings,
+                                        const std::string& build);
 
   const Catalog& catalog() const { return catalog_; }
+  const std::filesystem::path& executable() const { return exe_; }
   const std::filesystem::path& run_dir() const { return run_dir_; }
+  const Settings& settings() const { return settings_; }
   int days_done() const { return days_done_; }
   bool ended() const { return ended_; }
 
@@ -59,6 +76,7 @@ class Exchange {
   int Stop();    // stops where it is, outputs incomplete; the exit code
 
  private:
+  Exchange(const Exchange& parent, const std::filesystem::path& run_dir, pid_t pid, const BranchPipes& pipes);
   void Send(const std::string& line);
   void SendBytes(const void* data, std::size_t size);
   std::string Line();                         // the next reply; throws what an @error says
@@ -70,7 +88,8 @@ class Exchange {
   int WaitForEnd();
   [[noreturn]] void Died(const std::string& what);
 
-  std::filesystem::path run_dir_;
+  std::filesystem::path exe_, run_dir_;
+  Settings settings_;
   Process process_;
   std::string buffer_;      // read from SWAT+ and not yet used, from next_ on
   std::size_t next_ = 0;

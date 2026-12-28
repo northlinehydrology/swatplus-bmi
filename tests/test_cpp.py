@@ -19,11 +19,12 @@ import subprocess
 import sys
 import time
 import warnings
+from pathlib import Path
 
 import numpy as np
 import pytest
 
-from conftest import (EXCHANGE, ROOT, STOCK, ames_light, differences, fresh, missing, need, project, refdata, run_stock)
+from conftest import (EXCHANGE, ROOT, STOCK, ames_light, differences, fresh, made, missing, need, project, refdata, run_stock)
 from swatplus_bmi import SwatPlusBmi
 from swatplus_bmi.bmi import GRID_ORDER
 from swatplus_bmi.exchange import PROTOCOL, UDUNITS, ExchangeError
@@ -87,6 +88,10 @@ def script_in_python(cfg, script):
     """cpp/tests/bmi_script.cxx in Python, on SwatPlusBmi."""
     out = []
     m = SwatPlusBmi()
+    models = [m]
+
+    def folder(word):
+        return re.sub("^@", str(models[0].run_dir), word)
 
     def get(name):
         return m.get_value(name, np.empty(m.get_grid_size(m.get_var_grid(name))))
@@ -102,7 +107,8 @@ def script_in_python(cfg, script):
                        f"{m.get_var_location(n)} {m.get_var_units(n)}")
         for g in range(max(m.get_var_grid(n) for n in outs) + 1):
             n = m.get_grid_size(g)
-            out.append(f"grid {g} {m.get_grid_type(g)} {m.get_grid_rank(g)} {n} {m.get_grid_node_count(g)} "
+            kind = next(k for k, i in m._grid_ids.items() if i == g)
+            out.append(f"grid {g} {kind} {m.get_grid_type(g)} {m.get_grid_rank(g)} {n} {m.get_grid_node_count(g)} "
                        f"{m.get_grid_edge_count(g)} {m.get_grid_face_count(g)}")
             out.append(f"x {bits(m.get_grid_x(g, np.empty(n)))}")
             out.append(f"y {bits(m.get_grid_y(g, np.empty(n)))}")
@@ -111,6 +117,7 @@ def script_in_python(cfg, script):
             out.extend(f"object {o}" for o in m.get_grid_object_names(g))
 
     def call(line):
+        nonlocal m
         word, *rest = line.split()
         name = rest[0] if rest else None
         if word == "info":
@@ -138,6 +145,14 @@ def script_in_python(cfg, script):
                     m.set_value(n, get(n))
                 except REFUSED:
                     out.append(f"refused setback {n}")
+        elif word == "use":
+            m = models[int(name)]
+        elif word == "branch":
+            models.append(m.branch(folder(name)))
+        elif word == "save":
+            m.save_state(folder(name))
+        elif word == "load":
+            m.load_state(folder(name), settings=(rest[1:] or ["config"])[0])
         elif word == "ptr":
             m.get_value_ptr(name)
         elif word == "finalize":
@@ -158,7 +173,7 @@ def script_in_python(cfg, script):
     return "\n".join(out) + "\n"
 
 
-REFUSED = (ValueError, IndexError, KeyError, NotImplementedError, ExchangeError)
+REFUSED = (ValueError, IndexError, KeyError, NotImplementedError, ExchangeError, FileExistsError, FileNotFoundError)
 
 
 def same(cpp: str, python: str) -> None:
@@ -243,10 +258,172 @@ def test_tables_and_protocol_are_the_python_wrappers():
     assert dict(re.findall(r'\{"([^"]+)", "([^"]+)"\}', table)) == UDUNITS
     order = re.search(r"kGridOrder = \{(.*?)\};", source["swatplus_bmi.cxx"], re.S)[1]
     assert re.findall(r'"(\w+)"', order) == GRID_ORDER
-    settings = re.findall(r'\{"(\w+)", "(\w+)", "([^"]+)", \{([^}]+)\}\}', source["config.cxx"])
+    settings = re.findall(r'\{"(\w+)", "(\w+)", "([^"]+)", \{([^}]+)\}\}', source["settings.cxx"])
     assert {k: (stock, {v: option + v for v in re.findall(r'"(\w+)"', values)})
             for k, stock, option, values in settings} == SETTINGS
     assert re.search(r"kProtocol = (\d+);", source["exchange.hxx"])[1] == str(PROTOCOL)
+
+
+# -- branches and saved states ---------------------------------------------------------------------------------------
+
+def beside(run, *names):
+    """The folders a script calls @-<name>, cleaned up after the test."""
+    return [fresh(f"{run.name}-{n}") for n in names]
+
+
+def script_on(built, tag, script, name="Osu_1hru", python=False, edit=None, folders=(), years=(2010, 2012), **keys):
+    """The script through one wrapper on a new copy of the project: (text, standard error, run folder)."""
+    run = project(name, f"cpp-{tag}", daily=True, years=years, edit=edit)
+    beside(run, *folders)
+    cfg = config(run, **keys)
+    out = (script_in_python(cfg, script), "") if python else script_in_cpp(built, cfg, script)
+    cfg.unlink()
+    return *out, run
+
+
+@pytest.fixture(scope="module")
+def stock_run():
+    need(STOCK, EXCHANGE)
+    stock = project("Osu_1hru", "cpp-snap-stock", daily=True, years=(2010, 2012))
+    run_stock(stock)
+    return stock
+
+
+@pytest.mark.parametrize("day", [0, 365, 1095])
+def test_a_branch_and_its_parent_both_go_on_as_stock(built, stock_run, day):
+    """In turn, so a file they shared would show. The last day too."""
+    turns = "use 0\nupdate\nuse 1\nupdate\n" * min(200, 1096 - day)
+    out, err, run = script_on(built, f"branch{day}", f"until {day}\nbranch @-b\n" + "use 1\ntime\n" + turns +
+                              "use 0\nuntil 1096\nfinalize\nuse 1\nuntil 1096\nfinalize\n", folders=["b"])
+    assert (out, err) == (f"time {bits([day])}\n", "")
+    branch = run.with_name(run.name + "-b")
+    assert (branch / "success.fin").exists()
+    assert differences(stock_run, run) == [] and differences(stock_run, branch) == []
+
+
+def test_a_branch_of_a_branch_goes_on_without_the_others(built, stock_run):
+    """The first is finalized partway and the second at its end, before the third has run its last years."""
+    out, err, run = script_on(built, "branch2", "until 100\nbranch @-b\nfinalize\nuse 1\nuntil 500\nbranch @-c\n"
+                              "runtoend\nuse 2\nuntil 600\nruntoend\n",
+                              folders=["b", "c"])
+    assert (out, err) == ("", "")
+    for k in "bc":
+        assert differences(stock_run, run.with_name(f"{run.name}-{k}")) == [], k
+
+
+@pytest.mark.parametrize("day", [0, 365, 1095])
+@pytest.mark.parametrize("saver, loader", [("c++", "c++"), ("c++", "python"), ("python", "c++")])
+def test_a_saved_state_goes_on_as_stock_in_either_wrapper(built, stock_run, saver, loader, day):
+    tag = f"state-{saver[0]}{loader[0]}{day}"
+    _, err, first = script_on(built, tag, f"until {day}\nsave @-s\nruntoend\n", python=saver == "python", folders=["s"])
+    state = first.with_name(first.name + "-s")
+    out, err2, then = script_on(built, tag + "-on", f"until 7\nload {state}\ntime\nruntoend\n", python=loader == "python")
+    assert (out, err, err2) == (f"time {bits([day])}\n", "", "")
+    assert differences(stock_run, first) == [] and differences(stock_run, then) == []
+
+
+def test_a_saved_state_has_the_same_files_from_either_wrapper(built):
+    states = []
+    for python in (False, True):
+        *_, run = script_on(built, f"record-{python}", "until 30\nsave @-s\nfinalize\n", python=python, folders=["s"],
+                            channel_surface="land")
+        states.append(run.with_name(run.name + "-s"))
+    c, py = states
+    assert {p.relative_to(c) for p in c.rglob("*")} == {p.relative_to(py) for p in py.rglob("*")}
+    for name in ("settings.toml", "day"):
+        assert (c / name).read_text() == (py / name).read_text(), name
+    assert differences(c / "run", py / "run") == []
+
+
+def test_every_value_is_the_same_after_a_branch_and_a_load(built):
+    """What is set for the next day goes with a state: a set made before the snapshot goes in after it. Compared with
+    the Python wrapper after each step, and every copy with the first."""
+    day = f"set {SHARE} {bits([0.3])}\nseti {PS} 0 {bits([0.002])}\n"
+    script = ("until 50\n" + day + "branch @-b\nsave @-s\nupdate\ngetall\nuse 1\nupdate\ngetall\nload @-s\nupdate\n"
+              "getall\n" + day + "update\ngetall\nfinalize\nuse 0\n" + day + "update\ngetall\nfinalize\n")
+    need(EXCHANGE)
+    for k in ("c", "py"):
+        fresh(f"cpp-values-{k}-b"), fresh(f"cpp-values-{k}-s")
+    text, *_ = both(built, "Osu_1hru", script, "values", edit=add_point_source)
+    assert "refused" not in text
+    lines = text.splitlines()
+    n = len(lines) // 5
+    first, branch, loaded, second, first_second = (lines[k * n:(k + 1) * n] for k in range(5))
+    assert first == branch == loaded != second and second == first_second
+
+
+def test_snapshots_are_refused_as_in_python_and_the_run_goes_on(built, stock_run):
+    """A folder that is there already or is inside the run folder, and a state that isn't one."""
+    refused = ["branch @-s", "save @-s", "branch @/b", "save @/s", "load @-none", "load @-s/run", "load @-s mine"]
+    script = "until 20\nsave @-s\n" + "\n".join(refused) + "\ntime\nruntoend\n"
+    texts = []
+    for python in (False, True):
+        out, err, run = script_on(built, f"snap-refused-{python}", script, python=python, folders=["s"])
+        texts.append(out)
+        assert python or err.count("is inside the run folder") == 2
+        assert not (run / "b").exists() and not (run / "s").exists()
+        assert differences(stock_run, run) == []
+    assert texts[0] == texts[1] == "".join(f"refused {r}\n" for r in refused) + f"time {bits([20])}\n"
+
+
+def test_a_state_inside_the_run_folder_isnt_deleted_by_loading_it(built, stock_run):
+    *_, run = script_on(built, "within", "until 20\nsave @-s\nfinalize\n", folders=["s"])
+    state = run.with_name(run.name + "-s")
+    run = project("Osu_1hru", "cpp-within-on", daily=True, years=(2010, 2012))
+    shutil.copytree(state, run / "states" / "s")
+    cfg = config(run)
+    out, err = script_in_cpp(built, cfg, "until 3\nload @/states/s\nruntoend\n")
+    cfg.unlink()
+    assert out == "refused load @/states/s\n" and "is inside the run folder" in err
+    assert (run / "states" / "s" / "state.bin").exists()
+    shutil.rmtree(run / "states")
+    assert differences(stock_run, run) == []
+
+
+def test_a_path_swat_cant_be_given_is_refused_and_the_run_goes_on(built):
+    """SWAT+ reads a path in quotes, up to 1024 characters. A state there is refused before the run is stopped."""
+    *_, run = script_on(built, "quote", "until 20\nsave @-s\nfinalize\n", folders=["s"])
+    quoted = made(run.with_name('cpp-a"quote'))
+    shutil.copytree(run.with_name(run.name + "-s"), quoted, dirs_exist_ok=True)
+    out, err, _ = script_on(built, "quote-on", f"until 3\nload {quoted}\nbranch {quoted}2\nsave {quoted}2\nupdate\ntime\n")
+    assert out == f"refused load {quoted}\nrefused branch {quoted}2\nrefused save {quoted}2\ntime {bits([4])}\n"
+    assert err.count("SWAT+ can't be given this path") == 3
+
+
+def test_nothing_is_left_to_branch_or_save_at_the_end(built):
+    ends = "until 1096\nbranch @-b\nsave @-s\nfinalize\n"
+    out, err, run = script_on(built, "ended", ends, folders=["b", "s"])
+    assert out == "refused branch @-b\nrefused save @-s\n"
+    assert "nothing left to branch" in err and "nothing left to save" in err
+    assert not any(run.with_name(f"{run.name}-{k}").exists() for k in "bs") and (run / "success.fin").exists()
+
+
+def test_a_state_saved_with_other_settings_is_loaded_only_when_told_to(built):
+    """As tests/test_state_settings.py has it for the Python wrapper."""
+    *_, land = script_on(built, "set-land", "until 40\nsave @-s\nruntoend\n", folders=["s"], channel_surface="land")
+    state = land.with_name(land.name + "-s")
+    out, err, run = script_on(built, "set-stock", f"until 3\nload {state}\ntime\nload {state} state\ntime\nsave @-t\n"
+                              f"branch @-b\nuse 1\nsave @-u\nfinalize\nuse 0\nruntoend\n", folders=["t", "b", "u"])
+    assert out == f"refused load {state}\ntime {bits([3])}\ntime {bits([40])}\n"
+    assert 'channel_surface: the state "land", this run "swat"' in err and "routing_fix" not in err
+    assert differences(land, run) == []
+    for k in "tu":                                  # the settings stay with the run and its branch
+        assert 'channel_surface = "land"' in (run.with_name(f"{run.name}-{k}") / "settings.toml").read_text()
+
+    (state / "settings.toml").unlink()              # reads as stock, and SWAT+ finds it isn't
+    out, err, run = script_on(built, "set-old", f"load {state}\ntime\nfinalize\n")
+    assert out == f"refused load {state}\nrefused time\n"
+    assert "no record of its run settings" in err and "channel_surface land, this run swat" in err
+
+
+def test_a_state_from_another_build_is_refused(built):
+    *_, run = script_on(built, "build", "until 5\nsave @-s\nfinalize\n", folders=["s"])
+    state = run.with_name(run.name + "-s")
+    data = bytearray((state / "state.bin").read_bytes())
+    data[16:32] = b"0" * 16                         # the build digest
+    (state / "state.bin").write_bytes(bytes(data))
+    out, err, run = script_on(built, "build-on", f"load {state}\ntime\nfinalize\n")
+    assert out == f"refused load {state}\nrefused time\n" and "different build" in err
 
 
 # -- the same as stock SWAT+ -----------------------------------------------------------------------------------------
@@ -292,15 +469,17 @@ def test_run_folders_can_be_kept_inside_the_project(built):
 
 
 def test_loaded_as_a_framework_loads_it(built):
-    """Through dlopen and bmi::Bmi alone, two models at once, one of them destroyed without Finalize; and the names of
-    a grid's objects, which bmi::Bmi has no function for."""
+    """Through dlopen and bmi::Bmi alone, two models at once, one of them destroyed without Finalize; and the library's
+    own functions for what bmi::Bmi has none for: a grid's name and objects, a branch, and saving and loading."""
     need(EXCHANGE)
     runs = [project("Osu_1hru", f"cpp-load-{k}", years=(2010, 2010)) for k in "ab"]
+    beside(runs[0], "branch", "state")
     library = next(p for p in BUILD.glob("libswatplusbmi.*") if p.suffix in (".dylib", ".so"))
     r = subprocess.run([str(built / "load_library"), str(library), *map(str, runs), QOUT], capture_output=True,
                        text=True, timeout=120, env={**os.environ, "SWATPLUS_EXCHANGE": str(EXCHANGE)})
-    assert (r.returncode, r.stdout) == (0, "cha01\n365 days\n"), r.stderr
+    assert (r.returncode, r.stdout) == (0, "cha\ncha01\n365 days\n"), r.stderr
     assert (runs[0] / "success.fin").exists()
+    assert differences(runs[0], runs[0].with_name("cpp-load-a-branch")) == []
 
 
 @pytest.mark.parametrize("name", ["Osu_1hru", "Ames_sub1"])
@@ -450,6 +629,84 @@ def test_swat_stops_when_the_program_driving_it_is_gone(built, tmp_path):
     end = time.monotonic() + 10
     while not (tmp_path / "project" / "input closed").exists():
         assert time.monotonic() < end, "SWAT+ is still waiting"
+        time.sleep(0.05)
+
+
+BRANCH = """import shlex, subprocess
+start()
+assert line() == "flush"
+say("@ok")
+_, new, old, commands, replies = shlex.split(line())
+code = "import os, sys, time; new, commands, replies = sys.argv[1:]\\n" + CHILD
+say("@branched %d" % subprocess.Popen([sys.executable, "-c", code, new, commands, replies], start_new_session=True).pid)
+signal = __import__("signal"); signal.signal(signal.SIGCHLD, signal.SIG_IGN)
+while True:
+    if line() == "stop": say("@bye"); break
+    say("@paused 1 2013 1")
+"""
+
+
+@pytest.mark.parametrize("child, says", [
+    ("open(new + '/exchange.err', 'w').write('no such folder'); sys.exit(4)", "didn't start: the branch ended as it started\nno such folder"),
+    ("f = open(commands); sys.exit(4)", "didn't start: the branch ended as it started"),
+    ("f = open(commands); g = open(replies, 'w'); sys.exit(4)", "didn't start: the branch ended as it started"),
+    ("f = open(commands); g = open(replies, 'w'); g.write('@pau'); g.close()", "didn't start: SWAT+ stopped"),
+])
+def test_a_branch_that_ends_as_it_starts_is_reported(built, tmp_path, monkeypatch, child, says):
+    """It isn't waited for, its folder and pipes are gone, and the run it was made from goes on."""
+    (tmp_path / "tmp").mkdir()
+    monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
+    began = time.monotonic()
+    out, err = fake(built, tmp_path, f"CHILD = {child!r}\n" + BRANCH, "branch @-b\nupdate\ntime\nfinalize\n")
+    assert out == f"refused branch @-b\ntime {bits([1])}\n" and says in err
+    assert time.monotonic() - began < 20
+    assert not (tmp_path / "project-b").exists() and list((tmp_path / "tmp").iterdir()) == []
+
+
+def test_a_slow_branch_is_waited_for(built, tmp_path, monkeypatch):
+    (tmp_path / "tmp").mkdir()
+    monkeypatch.setenv("TMPDIR", str(tmp_path / "tmp"))
+    child = ("time.sleep(1); f = open(commands); time.sleep(1); g = open(replies, 'w'); time.sleep(1)\n"
+             "g.write('@paused 0 2012 366\\n'); g.flush(); f.readline(); g.write('@paused 1 2013 1\\n'); g.flush()\n"
+             "f.readline(); g.write('@bye\\n')")
+    out, err = fake(built, tmp_path, f"CHILD = {child!r}\n" + BRANCH,
+                    "branch @-b\nuse 1\nupdate\ntime\nfinalize\nuse 0\nfinalize\n")
+    assert (out, err) == (f"time {bits([1])}\n", "")
+    assert (tmp_path / "project-b").exists() and list((tmp_path / "tmp").iterdir()) == []
+
+
+def running_in(folder) -> list[str]:
+    """The processes whose working folder it is."""
+    if sys.platform == "darwin":
+        r = subprocess.run(["lsof", "-a", "-d", "cwd", "-t", "--", str(folder)], capture_output=True, text=True)
+        return r.stdout.split()
+    found = []
+    for p in Path("/proc").glob("[0-9]*"):
+        try:
+            if os.readlink(p / "cwd") == str(folder):
+                found.append(p.name)
+        except OSError:         # gone, or another user's
+            pass
+    return found
+
+
+def test_a_branch_is_waited_for_when_it_is_finalized(built, tmp_path):
+    """SWAT+ writes the last of its files after its replies have closed."""
+    child = ("f = open(commands); g = open(replies, 'w'); g.write('@paused 0 2012 366\\n'); g.flush(); f.readline()\n"
+             "g.write('@bye\\n'); g.close(); time.sleep(1); open(new + '/last file', 'w')")
+    out, err = fake(built, tmp_path, f"CHILD = {child!r}\n" + BRANCH, "branch @-b\nuse 1\nfinalize\n")
+    assert (out, err) == ("", "") and (tmp_path / "project-b" / "last file").exists()
+
+
+@pytest.mark.parametrize("end", ["use 1\nfinalize\n", "", "crash\n"], ids=["finalized", "destroyed", "crashed"])
+def test_a_branch_ends_with_its_model_or_the_program(built, end):
+    """No SWAT+ is left running, however the program lets go of it: closing its pipes ends it."""
+    began = time.monotonic()
+    *_, run = script_on(built, "let-go", "until 10\nbranch @-b\n" + end, folders=["b"])
+    assert time.monotonic() - began < 8             # a model that is destroyed waits 10 s at most
+    until = time.monotonic() + 10
+    while left := running_in(run.with_name(run.name + "-b")):
+        assert end == "crash\n" and time.monotonic() < until, left      # the others have waited for it
         time.sleep(0.05)
 
 

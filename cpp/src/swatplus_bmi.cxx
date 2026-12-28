@@ -10,6 +10,7 @@
 
 #include "config.hxx"
 #include "exchange.hxx"
+#include "folders.hxx"
 
 namespace swatplus_bmi {
 namespace {
@@ -37,12 +38,30 @@ std::string IsoDate(int year, int day_of_year) {
 }  // namespace
 
 struct SwatPlusBmi::Model {
-  std::optional<Exchange> exchange;
+  std::unique_ptr<Exchange> exchange;
   std::vector<const Grid*> grids;                          // by grid id
   std::vector<const Variable*> variables;                  // those on a grid with objects, in SWAT+'s order
   std::unordered_map<std::string, const Variable*> named;
   std::unordered_map<std::string, int> grid_ids;
   bool warned_diversion = false;
+
+  explicit Model(std::unique_ptr<Exchange> x) : exchange(std::move(x)) {
+    const Catalog& catalog = exchange->catalog();
+    auto add = [&](const Grid& g) {
+      if (g.size() == 0 || grid_ids.count(g.name)) return;
+      grid_ids[g.name] = static_cast<int>(grids.size());
+      grids.push_back(&g);
+    };
+    for (const std::string& name : kGridOrder)
+      for (const Grid& g : catalog.grids)
+        if (g.name == name) add(g);
+    for (const Grid& g : catalog.grids) add(g);   // any the order doesn't name, last
+    for (const Variable& v : catalog.variables) {
+      if (!grid_ids.count(v.grid)) continue;
+      variables.push_back(&v);
+      named[v.name] = &v;
+    }
+  }
 
   const Variable& var(const std::string& name) const {
     auto it = named.find(name);
@@ -80,25 +99,10 @@ SwatPlusBmi::Model& SwatPlusBmi::model() const {
 void SwatPlusBmi::Initialize(std::string config_file) {
   if (model_) throw std::logic_error("the model is already running: call Finalize first");
   const Config config = ReadConfig(config_file);
-  auto m = std::make_unique<Model>();
-  m->exchange.emplace(config.executable, PrepareRunDir(config), config.options, SWATPLUS_BMI_SOURCES);
-
-  const Catalog& catalog = m->exchange->catalog();
-  auto add = [&](const Grid& g) {
-    if (g.size() == 0 || m->grid_ids.count(g.name)) return;
-    m->grid_ids[g.name] = static_cast<int>(m->grids.size());
-    m->grids.push_back(&g);
-  };
-  for (const std::string& name : kGridOrder)
-    for (const Grid& g : catalog.grids)
-      if (g.name == name) add(g);
-  for (const Grid& g : catalog.grids) add(g);   // any the order doesn't name, last
-  for (const Variable& v : catalog.variables) {
-    if (!m->grid_ids.count(v.grid)) continue;
-    m->variables.push_back(&v);
-    m->named[v.name] = &v;
-  }
-  model_ = std::move(m);
+  if (!config.run_dir.empty()) CopyProject(config.project, config.run_dir);
+  model_ = std::make_unique<Model>(std::make_unique<Exchange>(
+      config.executable, config.run_dir.empty() ? config.project : config.run_dir, config.settings,
+      SWATPLUS_BMI_SOURCES));
 }
 
 void SwatPlusBmi::Update() { model().exchange->Run(1); }
@@ -314,20 +318,84 @@ int SwatPlusBmi::GetObjectIndex(const std::string& name, const std::string& obje
   return static_cast<int>(it - names.begin());
 }
 
+std::string SwatPlusBmi::GetGridName(int grid) const { return model().grid(grid).name; }
+
+std::unique_ptr<SwatPlusBmi> SwatPlusBmi::Branch(const std::string& run_dir) {
+  Model& m = model();
+  auto branch = std::make_unique<SwatPlusBmi>();
+  branch->model_ = std::make_unique<Model>(m.exchange->Branch(Resolve(run_dir)));
+  branch->model_->warned_diversion = m.warned_diversion;
+  return branch;
+}
+
+void SwatPlusBmi::SaveState(const std::string& folder) { model().exchange->Save(Resolve(folder)); }
+
+void SwatPlusBmi::LoadState(const std::string& folder, const std::string& settings) {
+  const Exchange& now = *model().exchange;
+  if (settings != "config" && settings != "state")
+    throw std::invalid_argument("settings is \"config\" or \"state\", not \"" + settings + "\"");
+  const std::filesystem::path state = Resolve(folder);
+  CheckSaved(state, now.run_dir());
+  std::optional<Settings> saved = ReadRecord(state);
+  if (!saved) {
+    std::cerr << "swatplus-bmi: " << state.string() << " has no record of its run settings (saved by swatplus-bmi 0.22 "
+                 "or before), so it reads as stock SWAT+ for every setting\n";
+    saved = SettingsFrom({});
+  }
+  const std::vector<std::string> differences = Differences(*saved, now.settings());
+  if (!differences.empty() && settings == "config") {
+    std::string text = state.string() + " was saved with other run settings than this run's:";
+    for (const std::string& d : differences) text += "\n  " + d;
+    throw std::invalid_argument(text + "\nLoadState(folder, \"state\") goes on with the state's");
+  }
+
+  const std::unique_ptr<Model> old = std::move(model_);   // nothing to go back to once its run folder is replaced
+  const std::filesystem::path exe = now.executable(), run_dir = now.run_dir();
+  try {
+    old->exchange->Stop();
+  } catch (const ExchangeError&) {   // it had stopped by itself
+  }
+  old->exchange.reset();
+  model_ = std::make_unique<Model>(Exchange::Load(state, exe, run_dir, *saved, SWATPLUS_BMI_SOURCES));
+  model_->warned_diversion = old->warned_diversion;
+}
+
 }  // namespace swatplus_bmi
 
 bmi::Bmi* bmi_model_create() { return new swatplus_bmi::SwatPlusBmi(); }
 
 void bmi_model_destroy(bmi::Bmi* model) { delete model; }
 
+namespace {
+swatplus_bmi::SwatPlusBmi& Ours(bmi::Bmi* model) { return *static_cast<swatplus_bmi::SwatPlusBmi*>(model); }
+}  // namespace
+
 const char* bmi_model_object_names(bmi::Bmi* model, int grid) {
   thread_local std::string lines;
   try {
     lines.clear();
-    for (const std::string& name : static_cast<swatplus_bmi::SwatPlusBmi*>(model)->GetGridObjectNames(grid))
+    for (const std::string& name : Ours(model).GetGridObjectNames(grid))
       lines += name + '\n';
     return lines.c_str();
   } catch (const std::exception&) {
     return nullptr;
   }
+}
+
+const char* bmi_model_grid_name(bmi::Bmi* model, int grid) {
+  thread_local std::string name;
+  try {
+    name = Ours(model).GetGridName(grid);
+    return name.c_str();
+  } catch (const std::exception&) {
+    return nullptr;
+  }
+}
+
+bmi::Bmi* bmi_model_branch(bmi::Bmi* model, const char* run_dir) { return Ours(model).Branch(run_dir).release(); }
+
+void bmi_model_save_state(bmi::Bmi* model, const char* folder) { Ours(model).SaveState(folder); }
+
+void bmi_model_load_state(bmi::Bmi* model, const char* folder, const char* settings) {
+  Ours(model).LoadState(folder, settings);
 }

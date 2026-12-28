@@ -99,9 +99,26 @@ class SwatPlusBmi : public bmi::Bmi {
 
   // Not part of BMI 2.0.
   std::string GetRunDir() const;                                 // where SWAT+ runs and writes its outputs
+  std::string GetGridName(int grid) const;                       // SWAT+'s kind of object: cha, aqu, hru, ...
   std::vector<std::string> GetGridObjectNames(int grid) const;   // SWAT+'s object names, in grid order
   int GetObjectIndex(const std::string& name, const std::string& object) const;  // an object on a variable's grid
   void RunToEnd();  // the rest of the simulation without pausing, outputs completed; the model is then finalized
+
+  // A second model that goes on from this one's state, so a warm-up is run once and every scenario starts from it. The
+  // paused SWAT+ process is duplicated. The branch runs in run_dir, made now as a copy of this model's run folder, and
+  // each goes on without the other. Refused, with this model as it was, if run_dir is there already or SWAT+ has a file
+  // open that can't be carried (docs/design.md, Snapshots).
+  std::unique_ptr<SwatPlusBmi> Branch(const std::string& run_dir);
+
+  // This model's state at this pause as a new folder, for LoadState here or load_state in Python. Refused as a branch is.
+  void SaveState(const std::string& folder);
+
+  // Replaces this model's run with a saved one: its SWAT+ is stopped, its run folder becomes a copy of the saved run's,
+  // and a new SWAT+ goes on from the saved day as the saved run would have, with the saved run's parameters. A state
+  // saved with other run settings (held_lateral, routing_fix, channel_surface) is refused, with this model as it was,
+  // unless settings is "state": the run then goes on with the state's. If SWAT+ itself refuses the state (one from
+  // another build, say) the run it replaced is gone, and the model has to be initialized again.
+  void LoadState(const std::string& folder, const std::string& settings = "config");
 
  private:
   struct Model;
@@ -119,6 +136,13 @@ void bmi_model_destroy(bmi::Bmi* model);
 // in grid order. Null if there is no such grid or the model isn't running. The text is good until this thread's next
 // call. The model has to be one bmi_model_create made.
 const char* bmi_model_object_names(bmi::Bmi* model, int grid);
+// GetGridName, null and good for as long as above.
+const char* bmi_model_grid_name(bmi::Bmi* model, int grid);
+// Branch, SaveState and LoadState. Errors are exceptions, as from the model's own functions. A branch is one more model
+// for bmi_model_destroy. settings is "config" or "state".
+bmi::Bmi* bmi_model_branch(bmi::Bmi* model, const char* run_dir);
+void bmi_model_save_state(bmi::Bmi* model, const char* folder);
+void bmi_model_load_state(bmi::Bmi* model, const char* folder, const char* settings);
 }
 
 #endif

@@ -34,10 +34,12 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 include(GNUInstallDirs)
 find_package(Threads REQUIRED)
 
-add_library(swatplusbmi SHARED src/config.cxx src/exchange.cxx src/process.cxx src/swatplus_bmi.cxx)
+add_library(swatplusbmi SHARED src/config.cxx src/exchange.cxx src/folders.cxx src/process.cxx
+  src/settings.cxx src/swatplus_bmi.cxx)
 add_library(swatplusbmi::swatplusbmi ALIAS swatplusbmi)
 target_compile_features(swatplusbmi PUBLIC cxx_std_17)
-target_compile_definitions(swatplusbmi PRIVATE SWATPLUS_BMI_SOURCES="${sources}")
+target_compile_definitions(swatplusbmi PRIVATE SWATPLUS_BMI_SOURCES="${sources}"
+  SWATPLUS_BMI_VERSION="${PROJECT_VERSION}")
 target_compile_options(swatplusbmi PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(swatplusbmi PRIVATE Threads::Threads)
 target_include_directories(swatplusbmi PUBLIC
