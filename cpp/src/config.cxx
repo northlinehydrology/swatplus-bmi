@@ -5,53 +5,11 @@
 #include <sstream>
 #include <stdexcept>
 
+#include "folders.hxx"
+
 namespace fs = std::filesystem;
 
 namespace swatplus_bmi {
-namespace {
-
-struct Setting {
-  std::string key, stock, option;
-  std::vector<std::string> values;
-};
-
-// src/swatplus_bmi/settings.py's SETTINGS: a setting that changes what SWAT+ computes goes to it as a start option
-const std::vector<Setting>& Settings() {
-  static const std::vector<Setting> settings = {
-      {"held_lateral", "none", "--held-lateral=", {"none", "swat"}},
-      {"routing_fix", "none", "--routing-fix=", {"none", "muskingum_daily"}},
-      {"channel_surface", "swat", "--channel-surface=", {"swat", "land"}},
-  };
-  return settings;
-}
-
-// SWAT+'s standard error, in every folder either wrapper has run it in
-const char* const kRanHere = "exchange.err";
-
-bool Inside(const fs::path& path, const fs::path& folder) {
-  auto p = path.begin();
-  for (auto f = folder.begin(); f != folder.end(); ++f, ++p)
-    if (p == path.end() || *p != *f) return false;
-  return true;
-}
-
-// absolute, links and .. resolved, no trailing slash
-fs::path Resolve(const fs::path& p) {
-  fs::path r = fs::weakly_canonical(fs::absolute(p));
-  return r.has_filename() ? r : r.parent_path();
-}
-
-// Leaves out run folders, the one being made among them, so they can be kept inside the project
-void CopyProject(const fs::path& from, const fs::path& to) {
-  fs::create_directories(to);
-  for (const fs::directory_entry& entry : fs::directory_iterator(from)) {
-    const fs::path& p = entry.path();
-    if (!entry.is_directory()) fs::copy_file(p, to / p.filename(), fs::copy_options::overwrite_existing);
-    else if (!fs::exists(p / kRanHere)) CopyProject(p, to / p.filename());
-  }
-}
-
-}  // namespace
 
 std::map<std::string, std::string> ParseToml(const std::string& text, const std::string& where) {
   std::map<std::string, std::string> out;
@@ -123,26 +81,12 @@ Config ReadConfig(const std::string& config_file) {
   if (!fs::exists(c.project / "file.cio")) throw std::invalid_argument("no file.cio in " + c.project.string());
   if (!value("run_dir").empty()) {
     c.run_dir = Resolve(base / value("run_dir"));
-    // run_dir is removed first, so only a folder SWAT+ was run in before, or an empty one, is taken
     if (Inside(c.project, c.run_dir))
       throw std::invalid_argument("run_dir is replaced by a copy of the project, so it can't be the project folder or "
                                   "hold it: " + c.run_dir.string());
-    if (fs::exists(c.run_dir) && !fs::is_empty(c.run_dir) && !fs::exists(c.run_dir / kRanHere))
-      throw std::invalid_argument(c.run_dir.string() + " exists and swatplus-bmi didn't make it, so it isn't "
-                                  "replaced: give another run folder, or remove it yourself");
+    CheckReplaceable(c.run_dir);
   }
-  for (const Setting& s : Settings()) {
-    if (!given.count(s.key)) continue;
-    const std::string v = value(s.key);
-    std::string allowed;
-    bool known = false;
-    for (const std::string& a : s.values) {
-      known = known || a == v;
-      allowed += (allowed.empty() ? "\"" : " or \"") + a + "\"";
-    }
-    if (!known) throw std::invalid_argument(s.key + " is " + allowed + ", not \"" + v + "\"");
-    if (v != s.stock) c.options.push_back(s.option + v);
-  }
+  c.settings = SettingsFrom(given);
   const char* env = std::getenv("SWATPLUS_EXCHANGE");
   if (!value("executable").empty()) c.executable = fs::absolute(base / value("executable"));
   else if (env && *env) c.executable = fs::absolute(env);
@@ -152,15 +96,6 @@ Config ReadConfig(const std::string& config_file) {
   if (!fs::is_regular_file(c.executable))
     throw std::invalid_argument("the SWAT+ exchange executable isn't there: " + c.executable.string());
   return c;
-}
-
-fs::path PrepareRunDir(const Config& config) {
-  if (config.run_dir.empty()) return config.project;
-  fs::remove_all(config.run_dir);
-  fs::create_directories(config.run_dir);
-  std::ofstream(config.run_dir / kRanHere);   // first, so a start that fails can be tried again
-  CopyProject(config.project, config.run_dir);
-  return config.run_dir;
 }
 
 }  // namespace swatplus_bmi

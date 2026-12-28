@@ -34,10 +34,12 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
 include(GNUInstallDirs)
 find_package(Threads REQUIRED)
 
-add_library(swatplusbmi SHARED src/config.cxx src/exchange.cxx src/process.cxx src/swatplus_bmi.cxx)
+add_library(swatplusbmi SHARED src/config.cxx src/exchange.cxx src/folders.cxx src/process.cxx
+  src/settings.cxx src/swatplus_bmi.cxx)
 add_library(swatplusbmi::swatplusbmi ALIAS swatplusbmi)
 target_compile_features(swatplusbmi PUBLIC cxx_std_17)
-target_compile_definitions(swatplusbmi PRIVATE SWATPLUS_BMI_SOURCES="${sources}")
+target_compile_definitions(swatplusbmi PRIVATE SWATPLUS_BMI_SOURCES="${sources}"
+  SWATPLUS_BMI_VERSION="${PROJECT_VERSION}")
 target_compile_options(swatplusbmi PRIVATE -Wall -Wextra -Wpedantic)
 target_link_libraries(swatplusbmi PRIVATE Threads::Threads)
 target_include_directories(swatplusbmi PUBLIC
@@ -54,6 +56,9 @@ endif()
 if(SWATPLUS_BMI_TESTS)
   add_executable(bmi_script tests/bmi_script.cxx)
   target_link_libraries(bmi_script PRIVATE swatplusbmi)
+  add_executable(process_end tests/process_end.cxx src/process.cxx)
+  target_compile_features(process_end PRIVATE cxx_std_17)
+  target_link_libraries(process_end PRIVATE Threads::Threads)
   # loads the library as a framework would, at run time, and isn't linked to it
   add_executable(load_library tests/load_library.cxx)
   target_compile_features(load_library PRIVATE cxx_std_17)

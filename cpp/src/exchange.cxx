@@ -10,6 +10,7 @@
 #include <optional>
 #include <sstream>
 
+#include "folders.hxx"
 #include "swatplus_bmi.hxx"
 
 namespace fs = std::filesystem;
@@ -74,18 +75,24 @@ std::vector<std::int32_t> OneBased(std::vector<std::int32_t> indices) {
   return indices;
 }
 
-std::vector<std::string> Arguments(const std::vector<std::string>& options) {
-  std::vector<std::string> args{"--exchange"};
-  args.insert(args.end(), options.begin(), options.end());
+std::vector<std::string> Arguments(const Settings& settings) {
+  std::vector<std::string> args = StartOptions(settings);
+  args.insert(args.begin(), "--exchange");
   return args;
 }
 
 }  // namespace
 
-Exchange::Exchange(const fs::path& exe, const fs::path& run_dir, const std::vector<std::string>& options,
-                   const std::string& build)
-    : run_dir_(run_dir), process_(exe, Arguments(options), run_dir, run_dir / "exchange.err") {
+Exchange::Exchange(const fs::path& exe, const fs::path& run_dir, const Settings& settings, const std::string& build)
+    : exe_(exe), run_dir_(run_dir), settings_(settings),
+      process_(exe, Arguments(settings), run_dir, run_dir / "exchange.err") {
   ReadCatalog(build);
+}
+
+Exchange::Exchange(const Exchange& parent, const fs::path& run_dir, pid_t pid, const BranchPipes& pipes)
+    : exe_(parent.exe_), run_dir_(run_dir), settings_(parent.settings_), process_(pid, pipes),
+      catalog_(parent.catalog_) {
+  ReadPause();
 }
 
 // -- lines and bytes --------------------------------------------------------------------------------------------
@@ -155,7 +162,9 @@ void Exchange::ReadArray(double* dest, std::size_t size) {
 
 void Exchange::Died(const std::string& what) {
   const std::optional<int> code = process_.WaitFor(std::chrono::seconds(30));
-  std::string text = what + (code ? " (exit code " + std::to_string(*code) + ")" : " but is still running");
+  std::string text = what;
+  if (!code) text += " but is still running";
+  else if (process_.child()) text += " (exit code " + std::to_string(*code) + ")";
   const std::string err = Tail(run_dir_ / "exchange.err", 2000);
   if (!err.empty()) {
     text += ":\n" + err;
@@ -275,6 +284,62 @@ void Exchange::SetAt(const std::string& name, const std::vector<std::int32_t>& i
   SendBytes(values.data(), 8 * values.size());
   Expect("@ok");
 }
+
+// -- snapshots --------------------------------------------------------------------------------------------------
+
+std::unique_ptr<Exchange> Exchange::Branch(const fs::path& run_dir) {
+  if (ended_) throw ExchangeError("the simulation has ended; nothing left to branch");
+  CheckNew(run_dir, run_dir_);
+  const BranchPipes pipes;
+  const std::string command = "branch " + Quoted(run_dir) + ' ' + Quoted(run_dir_) + ' ' + Quoted(pipes.commands()) +
+                              ' ' + Quoted(pipes.replies());
+  Send("flush");   // so the files copied are complete up to this pause
+  Expect("@ok");
+  NewFolder folder(run_dir);
+  CopyRun(run_dir_, run_dir);
+  Send(command);
+  const std::string pid = Expect("@branched");
+  std::unique_ptr<Exchange> branch;
+  try {
+    branch.reset(new Exchange(*this, run_dir, Integers("@branched " + pid, pid, 1)[0], pipes));
+  } catch (const std::exception& e) {
+    throw ExchangeError("the branch in " + run_dir.string() + " didn't start: " + e.what() + "\n" +
+                        Tail(run_dir / "exchange.err", 2000));
+  }
+  folder.Keep();
+  return branch;
+}
+
+void Exchange::Save(const fs::path& path) {
+  if (ended_) throw ExchangeError("the simulation has ended; nothing left to save");
+  CheckNew(path, run_dir_);
+  const std::string command = "save " + Quoted(path / "state.bin") + ' ' + Quoted(run_dir_);
+  NewFolder folder(path);
+  Send(command);   // SWAT+ writes out its open files too
+  Expect("@ok");
+  CopyRun(run_dir_, path / "run");
+  std::ofstream day(path / "day");
+  day << days_done_ << '\n';
+  day.close();
+  if (!day) throw std::runtime_error("can't write " + (path / "day").string());
+  WriteRecord(path, settings_);
+  folder.Keep();
+}
+
+std::unique_ptr<Exchange> Exchange::Load(const fs::path& path, const fs::path& exe, const fs::path& run_dir,
+                                         const Settings& settings, const std::string& build) {
+  const std::string command = "load " + Quoted(path / "state.bin");
+  CopySavedRun(path / "run", run_dir);
+  auto x = std::make_unique<Exchange>(exe, run_dir, settings, build);
+  x->Send(command);   // SWAT+ runs forward to the saved day without computing it and takes the state
+  x->Expect("@restore");
+  CopyRun(path / "run", run_dir);   // the output files again, which SWAT+ began anew at startup
+  x->Send("restored");
+  x->ReadPause();
+  return x;
+}
+
+// -- the end ----------------------------------------------------------------------------------------------------
 
 int Exchange::Finish() {
   Send("finish");

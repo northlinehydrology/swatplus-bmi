@@ -55,6 +55,14 @@ def check_apart(path: Path, run_dir: Path) -> None:
         raise ValueError(f"{path} is inside the run folder {run_dir}: keep it somewhere else")
 
 
+def check_saved(path: Path) -> None:
+    """Refuse a folder that isn't a whole saved state, before the run a load replaces is stopped and its folder
+    removed."""
+    for part in ("state.bin", "run/file.cio"):
+        if not (path / part).is_file():
+            raise FileNotFoundError(f"{path} isn't a saved state: it has no {part}")
+
+
 def _wait_gone(pid: int, timeout: float | None) -> None:
     """Wait until the process pid has exited. A branch's replies can close before it has
     finished: at exit gfortran can close the reply pipe before SWAT+'s output files, and
@@ -488,6 +496,7 @@ class Exchange:
         """
         src = Path(path).resolve()
         run = Path(run_dir).resolve()
+        check_saved(src)
         check_apart(src, run)
         clear_run_dir(run)
         shutil.copytree(src / "run", run)

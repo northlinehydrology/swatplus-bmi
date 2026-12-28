@@ -3,6 +3,9 @@
 //
 //     bmi_script <config> <script>
 //
+// It starts with one model, number 0. "branch <folder>" makes the next number, and "use <number>" sends the calls after it
+// to that one. A folder that starts with @ has the first model's run folder in the @'s place.
+//
 // A call that throws prints "refused <call>" here and its message on standard error, and the script goes on.
 
 #include <cmath>
@@ -13,6 +16,7 @@
 #include <exception>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -66,7 +70,7 @@ void Info(Model& m) {
               << m.GetVarNbytes(n) << ' ' << m.GetVarLocation(n) << ' ' << m.GetVarUnits(n) << '\n';
   }
   for (int g = 0; g < grids; ++g) {
-    std::cout << "grid " << g << ' ' << m.GetGridType(g) << ' ' << m.GetGridRank(g) << ' ' << m.GetGridSize(g) << ' '
+    std::cout << "grid " << g << ' ' << m.GetGridName(g) << ' ' << m.GetGridType(g) << ' ' << m.GetGridRank(g) << ' ' << m.GetGridSize(g) << ' '
               << m.GetGridNodeCount(g) << ' ' << m.GetGridEdgeCount(g) << ' ' << m.GetGridFaceCount(g) << '\n';
     std::vector<double> v(static_cast<std::size_t>(m.GetGridSize(g)));
     m.GetGridX(g, v.data());
@@ -81,7 +85,15 @@ void Info(Model& m) {
   }
 }
 
-void Call(Model& m, const std::string& line) {
+struct Run {
+  std::vector<std::unique_ptr<Model>> models;
+  std::size_t now = 0;
+  std::string first_dir;
+  std::string Folder(const std::string& word) const { return word[0] == '@' ? first_dir + word.substr(1) : word; }
+};
+
+void Call(Run& run, const std::string& line) {
+  Model& m = *run.models.at(run.now);
   std::istringstream in(line);
   std::string call, name;
   in >> call;
@@ -132,6 +144,18 @@ void Call(Model& m, const std::string& line) {
         std::cerr << n << ": " << e.what() << '\n';
       }
     }
+  } else if (call == "use") {
+    in >> run.now;
+  } else if (call == "branch") {
+    in >> name;
+    run.models.push_back(m.Branch(run.Folder(name)));
+  } else if (call == "save") {
+    in >> name;
+    m.SaveState(run.Folder(name));
+  } else if (call == "load") {            // load <folder> [settings]
+    std::string settings = "config";
+    in >> name >> settings;
+    m.LoadState(run.Folder(name), settings.empty() ? "config" : settings);
   } else if (call == "ptr") {
     in >> name;
     m.GetValuePtr(name);
@@ -155,7 +179,8 @@ int main(int argc, char** argv) {
     std::cerr << "bmi_script <config> <script>\n";
     return 2;
   }
-  Model m;
+  Run run;
+  run.models.push_back(std::make_unique<Model>());
   auto attempt = [](const std::string& what, auto&& call) {
     try {
       call();
@@ -164,8 +189,11 @@ int main(int argc, char** argv) {
       std::cerr << e.what() << '\n';
     }
   };
-  attempt("initialize", [&] { m.Initialize(argv[1]); });
+  attempt("initialize", [&] {
+    run.models[0]->Initialize(argv[1]);
+    run.first_dir = run.models[0]->GetRunDir();
+  });
   std::ifstream script(argv[2]);
-  for (std::string line; std::getline(script, line);) attempt(line, [&] { Call(m, line); });
+  for (std::string line; std::getline(script, line);) attempt(line, [&] { Call(run, line); });
   return 0;
 }

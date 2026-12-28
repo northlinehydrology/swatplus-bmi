@@ -102,3 +102,25 @@ def test_saving_or_branching_into_the_run_folder_is_refused(home):
     assert not (home / "run" / "state").exists() and not (home / "run" / "branch").exists()
     m.update()
     m.finalize()
+
+
+@pytest.mark.parametrize("left", [(), ("state.bin",), ("run",)], ids=["nothing", "no run folder", "no state.bin"])
+def test_loading_what_isnt_a_saved_state_leaves_the_run_alone(home, left):
+    """A mistyped path, or a state only partly there: the run folder, here the project itself, was deleted before the
+    state was looked for (0.29 and before). Refused, and the run goes on."""
+    m = SwatPlusBmi()
+    m.initialize(str(home / "proj"))
+    m.update_until(5)
+    state = home / "state"
+    if left:
+        m.save_state(state)
+        for p in state.iterdir():
+            if p.name not in left:
+                shutil.rmtree(p) if p.is_dir() else p.unlink()
+    before = set(files(home / "proj"))
+    with pytest.raises(FileNotFoundError, match="isn't a saved state"):
+        m.load_state(state)
+    assert set(files(home / "proj")) == before
+    m.update()
+    assert m.get_current_time() == 6
+    m.finalize()

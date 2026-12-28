@@ -1225,6 +1225,10 @@ the same reason.
 The required test for any snapshot method: snapshot at day N, restore or
 branch, continue, and match an unbroken run bit for bit, every output file.
 
+Both wrappers do what follows, under Python's names here and as `Branch`,
+`SaveState` and `LoadState` in C++ (`cpp/README.md`). They write the same
+folder, so a state saved by one loads in the other.
+
 ### Branching in memory (done; on Windows, a save and a load)
 
 `branch(run_dir)` duplicates the paused SWAT+ process with `fork`. Both

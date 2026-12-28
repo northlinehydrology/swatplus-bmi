@@ -38,7 +38,7 @@ from bmipy import Bmi
 
 from . import settings as run_settings
 from .calibration import Change, check_changes, write_changes
-from .exchange import RAN_HERE, Exchange, ExchangeError, check_apart, clear_run_dir
+from .exchange import RAN_HERE, Exchange, ExchangeError, check_apart, check_saved, clear_run_dir
 from .settings import SettingsMismatch
 
 __all__ = ["SwatPlusBmi"]
@@ -317,6 +317,7 @@ class SwatPlusBmi(Bmi):
             raise ValueError(f'parameters is "saved" or "own", not {parameters!r}')
         if settings not in ("config", "state"):
             raise ValueError(f'settings is "config" or "state", not {settings!r}')
+        check_saved(Path(path))
         state, recorded = run_settings.read(path)
         if not recorded:
             warnings.warn(f"{path} has no record of its run settings (saved before swatplus-bmi "

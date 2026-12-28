@@ -3,6 +3,17 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
+## Unreleased
+
+- **Branches and saved states in C++.** `Branch`, `SaveState` and `LoadState` do what `branch`, `save_state` and
+  `load_state` do in Python: a branched or loaded run writes every output file as the unbroken run does, byte for byte,
+  and a state saved by one wrapper loads in the other. A program that loads the library at run time has them as
+  `bmi_model_branch`, `bmi_model_save_state` and `bmi_model_load_state`, and a grid's kind of object (`cha`, `hru`) as
+  `bmi_model_grid_name`. A warm start (`parameters="own"`) is the Python wrapper's only, so far. The SWAT+ executable is
+  0.28.0's.
+- Fixed: `load_state` with a path that isn't a saved state, a mistyped one say, deleted the run folder before it looked for
+  the state. Without `run_dir` that is the project folder. It is now refused with nothing touched, and the run goes on.
+
 ## 0.29.0 (2026-12-27)
 
 - The C++ library gives a program that loads it at run time the names of a grid's objects (channels, HRUs, aquifers):

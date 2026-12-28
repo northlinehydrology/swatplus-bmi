@@ -72,8 +72,31 @@ Paths are relative to the file.
 - **A build check.** SWAT+ ignores a start option it doesn't know, so an older build could run without a setting it was
   asked for. The library carries the hash of the sources it was built beside and refuses an executable built from others.
 - **Several models at once** in one program, each with its own SWAT+ process. One object is for one thread at a time.
-- **Not here yet:** parameter changes (`[[parameter]]`), weather series, branching, saved states, and Windows. The Python
-  wrapper has them.
+- **Branches and saved states**, below.
+- **Not here yet:** parameter changes (`[[parameter]]`), weather series, a warm start (a saved state taken with this run's
+  own parameters), and Windows. The Python wrapper has them.
+
+## Branches and saved states
+
+```cpp
+swat.UpdateUntil(365);                                  // a warm-up, run once
+auto dry = swat.Branch("runs/dry");                     // a second model that goes on from here, in its own folder
+dry->Update();                                          // each goes on without the other
+
+swat.SaveState("states/warm");                          // or keep the state in a folder
+other.LoadState("states/warm");                         // and go on from it in another run, or another program
+```
+
+Both go on exactly as an unbroken run would, every output file byte for byte, and a state saved by either wrapper loads in
+the other. `Branch` duplicates the paused SWAT+ process, so it takes the time of copying the run folder. `LoadState`
+starts a new SWAT+ and replaces this model's run folder with the saved one.
+
+- `Branch` and `SaveState` want a folder that isn't there yet, outside the run folder.
+- A state saved with other run settings (`held_lateral`, `routing_fix`, `channel_surface`) is refused unless it is loaded
+  with `LoadState(folder, "state")`, which goes on with the state's settings.
+- If a snapshot is refused the model goes on as it was. The exception is a state SWAT+ itself refuses, such as one from
+  another build: by then the run it replaces is gone, and the model has to be initialized again.
+- The exit code of a branch isn't known, since its process isn't a child of the program.
 
 ## Loading it at run time
 
@@ -82,15 +105,25 @@ The library exports `bmi_model_create` and `bmi_model_destroy`, the two C functi
 `tests/load_library.cxx` loads it that way. It hasn't been run inside NextGen, which assigns models to catchments, where
 a SWAT+ project is a whole basin.
 
-BMI has no function for the names of a grid's objects, so the library exports a third, `bmi_model_object_names(model,
-grid)`: SWAT+'s names for the grid's channels, HRUs or aquifers, one a line in grid order, or null if there is no such
-grid. `GetGridObjectNames` is the same for a program that includes the header.
+A program that loads it that way has only BMI's functions, so the library exports the ones BMI doesn't have:
+
+| function | in the header |
+|---|---|
+| `bmi_model_object_names(model, grid)` | `GetGridObjectNames`: SWAT+'s names for the grid's objects, one a line in grid order |
+| `bmi_model_grid_name(model, grid)` | `GetGridName`: the kind of object, `cha`, `aqu`, `hru` and so on |
+| `bmi_model_branch(model, run_dir)` | `Branch`: one more model, for `bmi_model_destroy` |
+| `bmi_model_save_state(model, folder)` | `SaveState` |
+| `bmi_model_load_state(model, folder, settings)` | `LoadState`, with `"config"` or `"state"` |
+
+The two that give names give null if there is no such grid or the model isn't running. The other three throw, as the
+model's own functions do.
 
 ## Tests
 
 `tests/test_cpp.py` builds the library and runs with the rest of the suite (`uv run pytest`). It runs the same script of
 calls through both wrappers and compares every value's 64 bits, checks the output files against stock SWAT+ byte for
-byte, and runs stand-ins for SWAT+ that crash, stop halfway through an array or speak another protocol.
+byte, branched and loaded runs too, and runs stand-ins for SWAT+ that crash, stop halfway through an array, speak another
+protocol or fail as they branch.
 
 CSDMS's conformance tests, [bmi-tester](https://github.com/csdms/bmi-tester), run on the C++ wrapper there too, every
 stage, on both of SWAT+'s example projects. bmi-tester is written for Python models, so `tests/bmi_bridge.cxx` and
