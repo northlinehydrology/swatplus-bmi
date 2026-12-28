@@ -3,7 +3,7 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
-## Unreleased
+## 0.30.0 (2026-12-28)
 
 - **Branches and saved states in C++.** `Branch`, `SaveState` and `LoadState` do what `branch`, `save_state` and
   `load_state` do in Python: a branched or loaded run writes every output file as the unbroken run does, byte for byte,
