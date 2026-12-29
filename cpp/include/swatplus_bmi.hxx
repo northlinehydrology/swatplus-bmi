@@ -39,7 +39,8 @@ class SwatPlusBmi : public bmi::Bmi {
   SwatPlusBmi& operator=(const SwatPlusBmi&) = delete;
 
   // config_file is a SWAT+ project folder (the one with file.cio; SWAT+ runs and writes there) or a TOML file with
-  // the keys the Python wrapper takes: project, run_dir, executable, held_lateral, routing_fix, channel_surface.
+  // the keys the Python wrapper takes: project, run_dir, executable, held_lateral, routing_fix, channel_surface,
+  // channel_routing.
   // The executable is the config's, else $SWATPLUS_EXCHANGE. Parameter changes ([[parameter]]) are refused: they
   // are made by the Python wrapper only, so far.
   void Initialize(std::string config_file) override;
@@ -115,8 +116,8 @@ class SwatPlusBmi : public bmi::Bmi {
 
   // Replaces this model's run with a saved one: its SWAT+ is stopped, its run folder becomes a copy of the saved run's,
   // and a new SWAT+ goes on from the saved day as the saved run would have, with the saved run's parameters. A state
-  // saved with other run settings (held_lateral, routing_fix, channel_surface) is refused, with this model as it was,
-  // unless settings is "state": the run then goes on with the state's. If SWAT+ itself refuses the state (one from
+  // saved with other run settings (held_lateral, routing_fix, channel_surface, channel_routing) is refused, with this
+  // model as it was, unless settings is "state": the run then goes on with the state's. If SWAT+ itself refuses the state (one from
   // another build, say) the run it replaced is gone, and the model has to be initialized again.
   void LoadState(const std::string& folder, const std::string& settings = "config");
 

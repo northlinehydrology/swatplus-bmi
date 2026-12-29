@@ -140,6 +140,7 @@ class SwatPlusBmi(Bmi):
             held_lateral = "none"            # optional: "none" or "swat"
             routing_fix = "none"             # optional: "none" or "muskingum_daily"
             channel_surface = "swat"         # optional: "swat" or "land"
+            channel_routing = "daily"        # optional: "daily" or "hourly"
 
             [[parameter]]                    # optional, any number; needs run_dir
             name = "cn2"
@@ -168,7 +169,13 @@ class SwatPlusBmi(Bmi):
         docs/design.md). With it the footprint's rain and evaporation are the land's alone.
         ``"swat"``, the default, is stock SWAT+.
 
-        These three are the run's settings (``swatplus_bmi.settings``): a saved state records
+        ``channel_routing = "hourly"`` routes the channels in 24 one-hour steps a day while SWAT+
+        keeps its daily step, so the land computes what it did. Surface runoff comes in by the
+        hours of the day's rain where the project has hourly rain (``swatplus_bmi.rain_hours``),
+        and evenly otherwise. ``"daily"``, the default, is stock SWAT+ (docs/design.md, Channels
+        routed in hours).
+
+        These four are the run's settings (``swatplus_bmi.settings``): a saved state records
         them and a branch keeps them. A load refuses a state saved with other settings than
         this run's unless told to go on with the state's (``load_state``).
         """
@@ -288,7 +295,7 @@ class SwatPlusBmi(Bmi):
         """Replace this model's run with the state saved in the folder ``path``.
 
         The state's run settings (its ``settings.toml``: ``held_lateral``, ``routing_fix``,
-        ``channel_surface``) are checked first against this run's, the config's. A difference
+        ``channel_surface``, ``channel_routing``) are checked first against this run's, the config's. A difference
         is refused (``SettingsMismatch``, naming each setting and both values) and the model is
         left as it was, unless ``settings="state"``: the run then goes on with the state's
         settings, as the saved run would have. A state saved before swatplus-bmi kept this

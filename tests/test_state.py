@@ -208,11 +208,34 @@ def _at_channel_surface(data):
     return off, nc
 
 
+def as_0_30(snap):
+    """Rewrite a saved state as swatplus-bmi 0.28-0.30 wrote it (SWXSTATE-16): the same layout
+    without the channel routing (exch_cha_hours, a 4-byte logical), which follows the withdrawals'
+    record."""
+    import struct
+    p = snap / "state.bin"
+    data = bytearray(p.read_bytes())
+    assert data[:16] == b"SWXSTATE-17".ljust(16) and data[-16:] == b"SWXSTATE-17".ljust(16)
+    _, nh = _after_hru_irrigation(data)
+    _, nc, nsp, _ = _at_outflow_share(data)
+    off, _ = _at_channel_surface(data)
+    off += 8 + 4 * nc + 4 + 16 * nh                          # to the end of the curve number's record
+    assert struct.unpack_from("<i", data, off)[0] == nc      # the withdrawals' record
+    off += 4 + 4 * nc * (7 + nsp)
+    assert struct.unpack_from("<i", data, off)[0] == 0       # the channel routing: daily
+    del data[off:off + 4]
+    data[:16] = data[-16:] = b"SWXSTATE-16".ljust(16)
+    p.write_bytes(bytes(data))
+    record = snap / "settings.toml"
+    record.write_text("".join(ln for ln in record.read_text().splitlines(True) if "channel_routing" not in ln))
+
+
 def as_0_27(snap):
     """Rewrite a saved state as swatplus-bmi 0.24-0.27 wrote it (SWXSTATE-15): the same layout
     without the withdrawals (chw_set, chw_on, chp_set, chp_on, chw_day, chp_day, chs_wdr by
     channel, chm_wdr by species and channel), which follow the curve number's record."""
     import struct
+    as_0_30(snap)
     p = snap / "state.bin"
     data = bytearray(p.read_bytes())
     assert data[:16] == b"SWXSTATE-16".ljust(16) and data[-16:] == b"SWXSTATE-16".ljust(16)

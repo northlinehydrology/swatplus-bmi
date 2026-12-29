@@ -23,6 +23,7 @@ const std::vector<Setting>& Table() {
       {"held_lateral", "none", "--held-lateral=", {"none", "swat"}},
       {"routing_fix", "none", "--routing-fix=", {"none", "muskingum_daily"}},
       {"channel_surface", "swat", "--channel-surface=", {"swat", "land"}},
+      {"channel_routing", "daily", "--channel-routing=", {"daily", "hourly"}},
   };
   return table;
 }

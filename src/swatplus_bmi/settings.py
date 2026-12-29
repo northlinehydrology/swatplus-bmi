@@ -28,6 +28,7 @@ SETTINGS: dict[str, tuple[str, dict[str, str]]] = {
     "routing_fix": ("none", {"none": "--routing-fix=none",
                              "muskingum_daily": "--routing-fix=muskingum_daily"}),
     "channel_surface": ("swat", {"swat": "--channel-surface=swat", "land": "--channel-surface=land"}),
+    "channel_routing": ("daily", {"daily": "--channel-routing=daily", "hourly": "--channel-routing=hourly"}),
 }
 STOCK = {k: stock for k, (stock, _) in SETTINGS.items()}
 
