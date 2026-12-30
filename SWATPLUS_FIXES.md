@@ -4,7 +4,7 @@ Where to go when SWAT+ changes. swatplus-bmi builds SWAT+ from a tagged release 
 per release:
 
 - `patches/<tag>/exchange/`: the wrapper's own changes, the exchange hooks. They add pauses, reads and inputs and
-  change nothing SWAT+ computes.
+  change nothing SWAT+ computes, except 0009, an option (`channel_routing = "hourly"`) that is off unless a run asks.
 - `patches/<tag>/fixes/`: fixes to SWAT+ itself, one patch per bug. Each is listed below with the bug, its upstream
   report, how it's turned on, its tests and when it goes.
 
@@ -30,7 +30,8 @@ default; and it is dropped from the first SWAT+ release that fixes the bug.
 | [`fixes/0004-muskingum-daily-opt-in.patch`](patches/62.0.1/fixes/0004-muskingum-daily-opt-in.patch) (0.18.0) | Item 29: Muskingum routing (`rte_cha` 1) on a daily step runs one step with a substep's coefficients, about 0.63 day per reach whatever K | `ch_rtmusk.f90`, `sd_channel_control3.f90` | `routing_fix = "muskingum_daily"` | [draft](docs/upstream-issue-muskingum-daily.md), not yet filed | `tests/test_routing_fix.py` | SWAT+ keeps the substeps on a daily step and counts lateral and tile flow once in `tsin` |
 | [`fixes/0006-channel-surface-opt-in.patch`](patches/62.0.1/fixes/0006-channel-surface-opt-in.patch) (Unreleased) | Item 33: a channel takes rain and evaporation on its bankfull footprint, which the HRUs already cover, so the footprint's water is counted twice | `sd_channel_sediment3.f90`, `ch_rtmusk.f90` | `channel_surface = "land"` | [draft](docs/upstream-issue-channel-surface.md), not yet filed | `tests/test_channel_surface.py` | SWAT+ counts the footprint once |
 
-An opt-in fix's TOML key is a run setting (`src/swatplus_bmi/settings.py`, `SETTINGS`, with `held_lateral`): passed
+An opt-in fix's TOML key is a run setting (`src/swatplus_bmi/settings.py`, `SETTINGS`, with `held_lateral` and
+`channel_routing`): passed
 to SWAT+ as a start option (`--routing-fix=...`, `--channel-surface=...`), read into a flag in
 `fortran/bmi_exchange_module.f90` (`exch_msk_daily`, `exch_cha_land`), and saved with a state twice, in `state.bin`
 and in the state folder's `settings.toml`. A branch keeps it. **A load compares the state's settings with the loading
@@ -63,7 +64,7 @@ until a study needs one.
 
 1. Make `patches/<new tag>/` with the same folders (`./build.sh --tag <new> --patch 62.0.1 --stock` tries the old
    patches on a new release first).
-2. Rebase `exchange/` (0001's hooks, 0005, 0007, 0008), `carried-locals.toml` and `windows/` on the new sources first: the fixes
+2. Rebase `exchange/` (0001's hooks, 0005, 0007, 0008, 0009), `carried-locals.toml` and `windows/` on the new sources first: the fixes
    sit on them.
 3. Then each fix above: read the release for the bug (the code lines in its Found in item, and the upstream report's
    issue if filed). Fixed upstream: drop the patch, keep the TOML key changing nothing, point its tests at stock, and

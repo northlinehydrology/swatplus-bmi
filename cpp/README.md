@@ -59,6 +59,7 @@ executable = "bin/swatplus-62.0.1-exchange"   # optional: else $SWATPLUS_EXCHANG
 held_lateral = "none"                # optional settings, as in the Python wrapper
 routing_fix = "none"
 channel_surface = "swat"
+channel_routing = "daily"
 ```
 
 Paths are relative to the file.
@@ -92,8 +93,8 @@ the other. `Branch` duplicates the paused SWAT+ process, so it takes the time of
 starts a new SWAT+ and replaces this model's run folder with the saved one.
 
 - `Branch` and `SaveState` want a folder that isn't there yet, outside the run folder.
-- A state saved with other run settings (`held_lateral`, `routing_fix`, `channel_surface`) is refused unless it is loaded
-  with `LoadState(folder, "state")`, which goes on with the state's settings.
+- A state saved with other run settings (`held_lateral`, `routing_fix`, `channel_surface`, `channel_routing`) is refused
+  unless it is loaded with `LoadState(folder, "state")`, which goes on with the state's settings.
 - If a snapshot is refused the model goes on as it was. The exception is a state SWAT+ itself refuses, such as one from
   another build: by then the run it replaces is gone, and the model has to be initialized again.
 - The exit code of a branch isn't known, since its process isn't a child of the program.

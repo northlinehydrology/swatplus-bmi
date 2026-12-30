@@ -1,0 +1,176 @@
+swatplus-bmi option, opt in: off unless a run asks for it (channel_routing = "hourly" in the TOML
+config, which starts SWAT+ with --channel-routing=hourly), so by default the exchange build routes
+exactly as stock. SWAT+ routes channels once a day unless the whole run is on a sub-daily step
+(time.sim). On a daily step every reach spreads a day's water over the day again, so a storm's
+peak falls with each reach it passes. A sub-daily step with daily curve numbers changes the land
+as well (sq_canopyint.f90 fills the canopy from the sub-daily rain and leaves the day's rain
+whole) and starts every day's runoff at midnight (flow_hyd_ru_hru.f90).
+
+With the option SWAT+ keeps its daily step, so the land computes what it did, and:
+- sd_hydsed_init.f90 makes the Muskingum coefficients and stability substeps for one hour;
+- sd_channel_control3.f90 has the exchange module split the day's inflow into hours
+  (exch_hours_in) and, after what is taken from the outflow, scale the hours to it
+  (exch_hours_out);
+- ch_rtmusk.f90 routes the 24 hours, with either rte_cha, and keeps the outflow of each;
+- command.f90 passes the hours through a channel of no length.
+fortran/bmi_exchange_module.f90; docs/design.md; tests/test_channel_routing.py.
+
+diff --git a/src/ch_rtmusk.f90 b/src/ch_rtmusk.f90
+--- a/src/ch_rtmusk.f90
++++ b/src/ch_rtmusk.f90
+@@ -23,6 +23,7 @@
+       use water_body_module
+       use conditional_module
+       use bmi_exchange_module, only : exch_msk_daily   !! swatplus-bmi: routing_fix = "muskingum_daily"
++      use bmi_exchange_module, only : exch_cha_hours, exch_hours, exch_hr_in, exch_hr_out   !! swatplus-bmi: channel_routing = "hourly"
+       use bmi_exchange_module, only : exch_cha_land    !! swatplus-bmi: channel_surface = "land"
+       
+       implicit none
+@@ -92,13 +93,16 @@
+       
+       !! set for daily time step
+       !! (swatplus-bmi routing_fix: Muskingum keeps the stability substeps its coefficients are for)
+-      if (time%step == 1 .and. .not. (exch_msk_daily .and. bsn_cc%rte == 1)) then
++      !! (and channel_routing = "hourly" keeps the day's hours sd_hydsed_init.f90 set)
++      if (exch_cha_hours) exch_hr_out(:,jrch) = 0.
++      if (time%step == 1 .and. .not. exch_cha_hours .and. .not. (exch_msk_daily .and. bsn_cc%rte == 1)) then
+         sd_ch(jrch)%msk%nsteps = 1
+         sd_ch(jrch)%msk%substeps = 1
+       end if
+       irtstep = 1
+       isubstep = 0
+       dts = time%dtm / sd_ch(jrch)%msk%substeps * 60.
++      if (exch_cha_hours) dts = 86400. / exch_hours / sd_ch(jrch)%msk%substeps
+       dthr = dts / 3600.
+       
+       !! subdaily time step
+@@ -113,9 +117,13 @@
+         !! swatplus-bmi routing_fix: a channel with no inflow routes none, not the last channel's
+         if (exch_msk_daily .and. time%step == 1 .and. bsn_cc%rte == 1) inflo = 0.
+ 
++        if (exch_cha_hours) inflo = 0.
++
+         !! add inflow to total storage
+         if (ht1%flo > 1.e-6) then
+-          if (sd_ch(jrch)%msk%nsteps > 1) then
++          if (exch_cha_hours) then
++            inflo = ht1%flo * exch_hr_in(irtstep) / sd_ch(jrch)%msk%substeps
++          else if (sd_ch(jrch)%msk%nsteps > 1) then
+             !! subdaily inflow
+             inflo = ob(icmd)%tsin(irtstep) / sd_ch(jrch)%msk%substeps
+           else
+@@ -123,7 +131,7 @@
+           end if
+           
+           !! subdaily inflow
+-          inflo = ob(icmd)%tsin(irtstep) / sd_ch(jrch)%msk%substeps
++          if (.not. exch_cha_hours) inflo = ob(icmd)%tsin(irtstep) / sd_ch(jrch)%msk%substeps
+           rto = inflo / ht1%flo
+           rto = Max(0., rto)
+           rto = Min(1., rto)
+@@ -135,6 +143,7 @@
+         inflo_rate = inflo / 86400.
+         !! swatplus-bmi routing_fix: inflo is a substep's volume
+         if (exch_msk_daily .and. time%step == 1 .and. bsn_cc%rte == 1) inflo_rate = inflo / dts
++        if (exch_cha_hours) inflo_rate = inflo / dts
+         call rcurv_interp_flo (icha, inflo_rate)
+         ch_rcurv(jrch)%in2 = rcurv
+         
+@@ -173,7 +182,12 @@
+           rto = outflo / tot_stor(jrch)%flo
+           rto = Min (1., rto)
+           ht2 = ht2 + rto * tot_stor(jrch)
+-          ob(icmd)%hyd_flo(1,irtstep) = ob(icmd)%hyd_flo(1,irtstep) + outflo
++          if (exch_cha_hours) then
++            exch_hr_out(irtstep,jrch) = exch_hr_out(irtstep,jrch) + outflo
++            ob(icmd)%hyd_flo(1,1) = ob(icmd)%hyd_flo(1,1) + outflo
++          else
++            ob(icmd)%hyd_flo(1,irtstep) = ob(icmd)%hyd_flo(1,irtstep) + outflo
++          end if
+           !! subtract outflow from total storage
+           tot_stor(jrch) = (1. - rto) * tot_stor(jrch)
+         
+diff --git a/src/command.f90 b/src/command.f90
+--- a/src/command.f90
++++ b/src/command.f90
+@@ -28,6 +28,8 @@
+       use recall_module
+       use water_allocation_module
+       use bmi_exchange_module, only : exch_record
++      use bmi_exchange_module, only : exch_hours_pass   !! swatplus-bmi: channel_routing = "hourly"
++
+       implicit none
+       
+       external :: aqu_1d_control, aqu_cs_output, aqu_pesticide_output, aqu_salt_output, aquifer_output, &
+@@ -380,6 +382,7 @@
+             else
+                 !! artificial channel - length=0 - no transformations
+                 ob(icmd)%hd(1) = ob(icmd)%hin
++                call exch_hours_pass (icmd, isdch)   !! swatplus-bmi: its hours pass straight on too
+                 
+                 ch_in_d(isdch) = ht1                        !set inflow om hydrograph
+                 chsd_d(isdch)%flo_in = ht1%flo / 86400.     !flow for morphology output
+diff --git a/src/sd_channel_control3.f90 b/src/sd_channel_control3.f90
+--- a/src/sd_channel_control3.f90
++++ b/src/sd_channel_control3.f90
+@@ -23,6 +23,7 @@
+       use pesticide_data_module, only : pestdb  !! BUG FIX: needed for per-pesticide kd
+       use bmi_exchange_module, only : exch_channel, exch_channel_in, exch_channel_cs
+       use bmi_exchange_module, only : exch_msk_daily   !! swatplus-bmi: routing_fix = "muskingum_daily"
++      use bmi_exchange_module, only : exch_cha_hours, exch_hours_in, exch_hours_out   !! swatplus-bmi: channel_routing = "hourly"
+       use bmi_exchange_module, only : exch_channel_div_before, exch_channel_div_after   !! swatplus-bmi: the diversion read
+       
+       implicit none     
+@@ -115,7 +116,7 @@
+ 
+       !! (swatplus-bmi routing_fix: on a daily step tsin counts lateral and tile flow twice, so the
+       !! day's inflow is ht1 whatever the substeps)
+-      if (sd_ch(ich)%msk%nsteps == 1 .or. (exch_msk_daily .and. time%step == 1)) then
++      if (sd_ch(ich)%msk%nsteps == 1 .or. exch_cha_hours .or. (exch_msk_daily .and. time%step == 1)) then
+         ob(icmd)%tsin(1) = ht1%flo
+       end if
+             
+@@ -166,6 +167,7 @@
+         hcs1 = obcs(icmd)%hin(1)
+       end if
+       call exch_channel_in (ich)   !! exchange mode: salt set with a groundwater gain joins the incoming load
++      if (exch_cha_hours) call exch_hours_in (icmd, ht1%flo)   !! swatplus-bmi: the hours the day's inflow comes in
+       !! zero outgoing flow and sediment - ht2
+       ht2 = hz
+   
+@@ -343,6 +345,7 @@
+       call exch_channel_div_after (ich)    !! swatplus-bmi: what the water allocation took from it
+ 
+       call exch_channel (ich)   !! exchange mode: a set groundwater loss leaves the channel here
++      call exch_hours_out (ich)   !! swatplus-bmi: and the hours' outflow with it
+ 
+       !! set outflow hyd to ht2 after diverting water
+       ob(icmd)%hd(1) = ht2
+diff --git a/src/sd_hydsed_init.f90 b/src/sd_hydsed_init.f90
+--- a/src/sd_hydsed_init.f90
++++ b/src/sd_hydsed_init.f90
+@@ -9,6 +9,8 @@
+       use pesticide_data_module
+       use basin_module
+       
++      use bmi_exchange_module, only : exch_cha_hours, exch_hours   !! swatplus-bmi: channel_routing = "hourly"
++
+       implicit none      
+       
+       external :: rcurv_interp_dep, sd_rating_curve, qman
+@@ -173,6 +175,7 @@
+       !! Muskingum numerical stability -Jaehak Jeong, 2011
+       detmax = 2.* xkm * (1.- bsn_prm%msk_x)
+       det = time%dtm / 60.      !hours
++      if (exch_cha_hours) det = 24. / exch_hours   !! swatplus-bmi: channels routed in hours
+       sd_ch(i)%msk%substeps = 1
+       
+       !! Discretize time interval to meet the stability criterion 
+@@ -183,6 +186,7 @@
+         sd_ch(i)%msk%substeps = 1
+       end if
+       sd_ch(i)%msk%nsteps = time%step * sd_ch(i)%msk%substeps
++      if (exch_cha_hours) sd_ch(i)%msk%nsteps = exch_hours * sd_ch(i)%msk%substeps
+               
+         !! initial inflow-outflow
+         if (sd_ch(i)%msk%nsteps > 0) then

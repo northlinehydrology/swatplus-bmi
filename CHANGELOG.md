@@ -3,6 +3,16 @@
 Changes that matter to someone using swatplus-bmi. Versions follow semantic versioning; the
 SWAT+ releases each version supports are in COMPATIBILITY.md.
 
+## Unreleased
+
+- **Channels routed in hours, on SWAT+'s daily step.** `channel_routing = "hourly"` in the TOML config routes each day's
+  water through the channels in 24 one-hour steps and passes it from reach to reach by the hour. On a daily step each
+  reach spreads the day's water over the day again, so in a basin whose streams take a day or more to reach the outlet a
+  storm's peak comes out too low. Hourly rain (`swatplus_bmi.rain_hours`) says which hours a day's surface runoff
+  comes in. The land computes what it did, byte for byte. A groundwater exchange, withdrawals and everything else set
+  on a channel work as on a daily step. Off by default, which is stock SWAT+. A new SWAT+ executable; states saved by
+  0.13 to 0.30 load.
+
 ## 0.30.0 (2026-12-28)
 
 - **Branches and saved states in C++.** `Branch`, `SaveState` and `LoadState` do what `branch`, `save_state` and

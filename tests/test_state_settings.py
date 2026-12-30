@@ -26,7 +26,7 @@ from swatplus_bmi import settings as run_settings
 from test_channel_surface import config, run
 
 DAY = 400
-LAND = {"held_lateral": "none", "routing_fix": "muskingum_daily", "channel_surface": "land"}
+LAND = run_settings.STOCK | {"routing_fix": "muskingum_daily", "channel_surface": "land"}
 
 
 def saved(dest: str, **opts: str):

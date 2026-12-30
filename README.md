@@ -228,7 +228,37 @@ executable = "bin/swatplus-62.0.1-exchange"   # optional
 held_lateral = "none"                  # optional: lateral flow from held layers, "none" or "swat"
 routing_fix = "none"                   # optional: "muskingum_daily" fixes daily Muskingum (Gotchas)
 channel_surface = "swat"               # optional: "land" counts rain on a channel's footprint once (Gotchas)
+channel_routing = "daily"              # optional: "hourly" routes the channels in hours (below)
 ```
+
+### Storm peaks: channels routed in hours
+
+On a daily step SWAT+ hands each reach a day's water as one total. A chain of reaches then spreads a storm over days, and
+its peak at a downstream gage comes out low. With `channel_routing = "hourly"` the land stays on its daily step and the
+channels route 24 hours a day, with either `rte_cha`:
+
+```python
+import datetime as dt
+from swatplus_bmi import rain_hours
+
+names = rain_hours.gages("path/to/TxtInOut")            # pcp.cli's gages, in order
+# rain: (days, gages, 24), mm in each hour from midnight of SWAT+'s day
+rain_hours.write("path/to/TxtInOut", dt.date(1998, 1, 1), names, rain, data="shared/rain_hours.bin")
+```
+
+- **Only the rain's hours are used.** How much it rains in a day is still SWAT+'s, from its own files or set through the
+  BMI. Each day's surface runoff follows that day's hours through SWAT+'s own unit hydrograph (`tb_adj`, `uhyd`).
+- **Runoff reaches its channel on the day SWAT+ releases it.** What the hydrograph would bring after midnight comes in
+  the last hour.
+- **All other water comes in evenly over the day:** lateral and tile flow, aquifers, reservoirs, point sources, transfers
+  and a groundwater gain. So does surface runoff on a day without hourly rain, snowmelt for example, and on every day if
+  the project has no `rain_hours.cli`.
+- **Reads and sets stay daily.** A loss, a share or a withdrawal comes out of every hour's outflow in proportion.
+- **Set `mann`, `msk_co1` and `msk_co2` for real travel times.** A reach's delay is its K. Values fitted on a daily step
+  may be making up for the daily step.
+- A saved state records the setting and a branch keeps it. A project on a sub-daily step (`time.sim`) is refused: there
+  SWAT+ 62.0.1 with daily curve numbers changes the land too, and starts every day's runoff at midnight
+  (docs/design.md, Channels routed in hours).
 
 ### Same-day feedback
 
@@ -264,7 +294,7 @@ state = n.get_state()                       # the same as bytes; set_state(state
 ```
 
 A saved state records the run settings that change what SWAT+ computes (`held_lateral`,
-`routing_fix`, `channel_surface`) in its folder's `settings.toml`. A load checks them against the
+`routing_fix`, `channel_surface`, `channel_routing`) in its folder's `settings.toml`. A load checks them against the
 loading run's config and refuses a difference, naming each setting and both values, with the model
 left as it was; `load_state(path, settings="state")` goes on with the state's instead. A state saved
 by 0.22 or before has no record and reads as stock for every setting, with a warning
@@ -1003,7 +1033,8 @@ so a study states the rule and why (docs/design.md, The curve number).
 
 ## What the patch never does
 
-The patch adds pauses, reads and the inputs listed above, and nothing else. It never changes
+The patch adds pauses, reads and the inputs listed above, and one option a run has to ask for: channels
+routed in hours (`channel_routing`). Without it the patch never changes
 SWAT+'s physics, its inputs or its outputs, even where SWAT+ looks wrong. (One thing comes
 close: before a gain goes into a channel's transfer, the wrapper allocates the transfer's
 constituent arrays, which SWAT+ 62.0.1 forgets; they stay zero, so no value changes, but without

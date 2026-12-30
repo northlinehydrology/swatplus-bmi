@@ -16,7 +16,8 @@ Decisions behind the design:
   SWAT+ to the end and reads outputs was rejected. One-way use (another
   model's results feeding SWAT+) is better served by writing SWAT+ input
   files directly.
-- **Daily steps.** SWAT+'s sub-daily options aren't exposed.
+- **Daily steps.** SWAT+'s sub-daily options aren't exposed. A run can route its channels in hours
+  within the daily step (Channels routed in hours).
 - **Fluxes, and states through hooks.** Point source flow and load, water
   allocation demand, a channel's groundwater exchange and the mass it
   carries, and irrigation applied to an HRU with its nitrate and P can be
@@ -36,6 +37,8 @@ SWAT+ 62.0.1 (tag)  + patches/62.0.1/exchange/   the wrapper's own changes to SW
                              read                from a channel
                         0008-settable-curve-     a hook: each HRU's daily curve
                              number              number can be set (The curve number)
+                        0009-hourly-channel-     opt in: channels routed in hours on a
+                             routing-opt-in      daily step (channel_routing)
                     + patches/62.0.1/fixes/      fixes to SWAT+ itself (SWATPLUS_FIXES.md):
                         0002-wallo-withdraw-duty places of use (item 21)
                         0003-irrigate-channel-   irrigation from a channel (item 22)
@@ -480,9 +483,9 @@ computes each day's stream–aquifer exchange.
 - **Channels of no length** (`len` under 0.001 km) are passed straight through in `command.f90`
   and never reach `sd_channel_control3`, so an exchange there is refused (0.4.0 and earlier
   accepted it and SWAT+ never used it).
-- **Daily routing only.** With sub-daily routing (a time step in `time.sim` above 1) gains
+- **Daily steps only.** With a time step in `time.sim` above 1 gains
   wouldn't reach the sub-daily hydrograph SWAT+ routes and losses wouldn't come out of it, so a
-  set is refused there.
+  set is refused there. Channels routed in hours on a daily step (below) take every exchange.
 
 The tests check that a gain raises the inflow by exactly that water, that a loss takes no more
 than the outflow and the balance closes, that a set value lasts one day, and that the day's
@@ -513,6 +516,59 @@ source, as it is and routed by Muskingum with slow seepage, and with the share a
 reported and isn't in it: SWAT+ 62.0.1 computes it and never adds it to the water (item 31).
 Paths the budget leaves out, none on the test project, are listed with item 32. Saved states
 carry the seepage's and the wrapper's sediment for the day saved.
+
+### Channels routed in hours
+
+Opt in: `channel_routing = "hourly"` (`patches/62.0.1/exchange/0009`, `open_hours` to
+`exch_hours_pass` in the exchange module, `swatplus_bmi/rain_hours.py`).
+
+**Why.** SWAT+'s command loop hands each object's water on as one total a day. A reach that holds
+water for a few hours then gives part of the day's total to the next day, spread over the whole
+of it, and the next reach does the same to that. After a chain of them a storm arrives late and
+flat. The loss grows with the number of reaches, whatever each one's K. On the Rappahannock above
+Fredericksburg, 37 hours from the average reach to the gage, the yearly peak came out at 0.36 of
+the observed.
+
+**Why not SWAT+'s own sub-daily step.** `time.sim`'s step makes the whole run sub-daily. With daily
+curve numbers (`gampt` 0) that changes the land, which a study has usually calibrated:
+`sq_canopyint.f90` fills the canopy from the sub-daily rain and leaves the day's effective rain
+whole, so the canopy's water is made from nothing. `flow_hyd_ru_hru.f90` starts each day's unit hydrograph at midnight
+whatever hour it rained, which puts an afternoon storm half a day early. And the groundwater
+exchange is refused there. So SWAT+ stays on its daily step (`time%step` 1) and only
+`ch_rtmusk.f90`'s loop runs in hours.
+
+**What it does.**
+
+- `sd_hydsed_init.f90` makes the Muskingum coefficients, and the substeps their stability needs, for
+  one hour in place of a day.
+- *The hours the inflow comes in* (`exch_hours_in`, as shares of the day's inflow). Water from an
+  upstream channel comes in the hours it left there. A routing unit's or an HRU's surface runoff
+  comes in by its gage's rain by hour, through SWAT+'s own unit hydrograph (`unit_hyd.f90`'s base,
+  peak and shape). The rest comes in evenly. Rain on the channel and flood plain losses change the
+  day's inflow in proportion, as SWAT+ changes its own sub-daily inflow.
+- `ch_rtmusk.f90` routes the 24 hours with either `rte_cha` and keeps each hour's outflow.
+- *Everything taken after routing* (water allocation, a loss, a share, a withdrawal) is taken from
+  the day's outflow as before, and the hours are then scaled to what is left (`exch_hours_out`).
+  So the hours always add up to the day SWAT+ prints, and every balance that closed still does.
+- A channel of no length passes its inflow's hours on.
+
+**Choices.**
+
+- *The unit hydrograph's tail stays in the day.* What it would bring after midnight comes in the last hour.
+  Carrying it over would hold water between the land and the channel that no SWAT+ store shows.
+- *Rain hours are an input file, not a variable.* They describe the weather, as `pcp` files do, and a
+  coupling has nothing to decide about them. The data file sits outside the project so copies of a
+  run folder don't copy it, and it is opened for each day's read, so a branch or a saved state has
+  no open file to carry.
+- *Evaporation, seepage, water quality and sediment stay daily*, from the day's totals, as SWAT+
+  computes them.
+- *Nothing new is saved but the setting.* SWAT+ routes upstream channels first, so no day needs the
+  hours of the day before; the Muskingum memory is SWAT+'s own (`in1_vol`, `out1_vol`).
+
+`tests/test_channel_routing.py`: off is stock, byte for byte; on, every land file is stock's, byte for
+byte; the daily outflow of a chain of three channels matches an independent copy of the Muskingum
+arithmetic; every day closes with a gain, a loss, a share and a withdrawal set; saved states and
+branches are the unbroken run.
 
 ### The groundwater exchange with reservoirs
 
@@ -1287,7 +1343,7 @@ process. `get_state()` and `set_state(bytes)` do the same with the folder as
 bytes. A save is refused for the same open files as a branch.
 
 **The run settings go with the state.** The TOML keys that change what SWAT+
-computes, `held_lateral`, `routing_fix` and `channel_surface`
+computes, `held_lateral`, `routing_fix`, `channel_surface` and `channel_routing`
 (`swatplus_bmi/settings.py`, the one list of them), are SWAT+ start options
 and module flags. A save writes them twice: in `state.bin`, and beside it in
 `settings.toml`, a record a person or a coupling (Basin Ledger's restart

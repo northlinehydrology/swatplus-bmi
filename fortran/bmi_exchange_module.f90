@@ -88,7 +88,7 @@
 !!    swr_satexcess sends out of the top of the profile is counted
 !!    (exch_hru_satex).
 
-      use iso_fortran_env, only : input_unit
+      use iso_fortran_env, only : input_unit, int64
       use, intrinsic :: iso_c_binding, only : c_int, c_char, c_null_char, c_size_t, c_int32_t
       use, intrinsic :: ieee_arithmetic, only : ieee_is_finite, ieee_value, ieee_quiet_nan
       use bmi_reads_module, only : n_gen, gen_catalog, gen_value
@@ -100,7 +100,9 @@
                 exch_channel, exch_channel_in, exch_channel_cs, exch_hru_soil, exch_hru_gwsoil,   &
                 exch_hru_gwsoil_mass, exch_res_in, exch_res, exch_irr_take, exch_hru_irr,   &
                 exch_hru_cover, exch_hru_held, exch_hru_satex, exch_msk_daily, exch_channel_seep,   &
-                exch_cha_land, exch_channel_div_before, exch_channel_div_after, exch_hru_cn
+                exch_cha_land, exch_channel_div_before, exch_channel_div_after, exch_hru_cn,   &
+                exch_cha_hours, exch_hours, exch_hr_in, exch_hr_out, exch_hours_in, exch_hours_out,   &
+                exch_hours_pass
 
       logical :: exch_on = .false.        !! exchange mode is on
       integer :: cmd_unit = input_unit    !! commands in
@@ -114,8 +116,9 @@
       logical :: ended = .false.          !! the simulation has ended (exch_end)
       integer, parameter :: unit_max = 1000000   !! highest unit number branch looks at
       character(len=80) :: paused_line = ""      !! the last @paused reply
-      character(len=16), parameter :: state_magic = "SWXSTATE-16"
-      !! states saved by 0.24-0.27 (SWXSTATE-15) load too, without the withdrawals (chw_*, chp_*), which
+      character(len=16), parameter :: state_magic = "SWXSTATE-17"
+      !! states saved by 0.28-0.30 (SWXSTATE-16) load too, without the channel routing (exch_cha_hours),
+      !! which loads as "daily"; states saved by 0.24-0.27 (SWXSTATE-15) load too, without the withdrawals (chw_*, chp_*), which
       !! load as nothing set and nothing taken; states saved by 0.23 (SWXSTATE-14) load too, without the daily curve number (cn_*), which
       !! loads as none set and none computed the day saved; states saved by 0.22 (SWXSTATE-13) load too, without the channel surface option
       !! (exch_cha_land), which loads as "swat", SWAT+'s own; states saved by 0.21 (SWXSTATE-12) load too, without a point source's other fields
@@ -126,6 +129,7 @@
       !! sat_day), 8 without the soil cover (cov_*) as well, 7 without the irrigation applied
       !! from outside (ira_*) as well, and 6 without the irrigation withdrawals (irr_*) as
       !! well, which load as zero, or as nothing set
+      character(len=16), parameter :: state_magic_16 = "SWXSTATE-16"
       character(len=16), parameter :: state_magic_15 = "SWXSTATE-15"
       character(len=16), parameter :: state_magic_14 = "SWXSTATE-14"
       character(len=16), parameter :: state_magic_13 = "SWXSTATE-13"
@@ -161,6 +165,20 @@
       type (unit_file), dimension(:), allocatable :: closed
       integer :: n_closed = 0
       type (unit_file), dimension(:), allocatable :: saved_units   !! open at the save (save_units)
+
+      !! channel_routing = "hourly": SWAT+ keeps its daily step, and each channel is routed in hours
+      logical :: exch_cha_hours = .false.
+      integer, parameter :: exch_hours = 24              !! steps the channels are routed in, a day
+      real, dimension(exch_hours) :: exch_hr_in = 1. / exch_hours   !! share of the day's inflow by hour, the channel routed now
+      real, dimension(:,:), allocatable :: exch_hr_out   !! m3          |outflow by hour, by SWAT-deg channel number
+      real, dimension(:,:), allocatable :: hr_uh         !! none        |unit hydrograph by hour, by object (negative: not made yet)
+      real, dimension(:,:), allocatable :: rain_shr      !! none        |share of the day's rain by hour, by rain gage
+      character(len=1024) :: rain_path = ""              !! the hourly rain's data file, blank for none
+      integer, dimension(:), allocatable :: rain_col     !! none        |each rain gage's column in it
+      integer :: rain_gages = 0                          !! columns in it
+      integer :: rain_yr = 0                             !! its first day: year
+      integer :: rain_jd = 0                             !! and day of the year
+      integer(int64) :: rain_pos = 0                     !! where its first day starts (bytes, from 1)
 
       !! values set for the next day
       real, dimension(:), allocatable :: rec_flo         !! m3/day     |point source (recall) flow
@@ -547,7 +565,14 @@
         if (trim(arg) == "--routing-fix=none") exch_msk_daily = .false.
         if (trim(arg) == "--channel-surface=land") exch_cha_land = .true.
         if (trim(arg) == "--channel-surface=swat") exch_cha_land = .false.
+        if (trim(arg) == "--channel-routing=hourly") exch_cha_hours = .true.
+        if (trim(arg) == "--channel-routing=daily") exch_cha_hours = .false.
       end do
+      if (exch_cha_hours .and. .not. exch_on) then
+        !! its arrays are made at the exchange's start (exch_start), so on its own it can't run
+        write (0, '(a)') "--channel-routing=hourly works only with --exchange (swatplus-bmi's channel_routing)"
+        error stop 2
+      end if
       if (.not. exch_on) return
 
       !! the channels for replies and arrays as raw bytes (bmi_fork.c); commands
@@ -564,6 +589,341 @@
 
       return
       end subroutine exch_open
+
+!!    --------------------------------------------------------------------
+      subroutine open_hours
+
+!!    channel_routing = "hourly", at the start: makes the arrays, and reads which hourly rain the
+!!    project names in rain_hours.cli (a title line, then the data file's path, relative to the
+!!    run folder or absolute; swatplus_bmi.rain_hours writes both). The data file (a stream, little
+!!    endian) is "SWXRAINHOURS-1  ", the first day's year and day of the year, the number of days
+!!    and of gages, the gages' names (pcp.cli's file names, 50 characters each), then each day's
+!!    rain (real, mm) for the 24 hours from midnight, gage after gage. Only its hours are used:
+!!    how much it rains in a day stays SWAT+'s. Without rain_hours.cli surface runoff comes in
+!!    evenly over the day. The data file is opened for each day's read and closed again, so a
+!!    branch or a saved state has nothing of it to carry.
+
+      use time_module
+      use hydrograph_module, only : sp_ob
+      use climate_module, only : pcp
+      use maximum_data_module, only : db_mx
+
+      character(len=1024) :: line = ""
+      character(len=16) :: magic = ""
+      character(len=50) :: gname = ""
+      character(len=50), dimension(:), allocatable :: names
+      integer :: u = 0
+      integer :: ios = 0
+      integer :: nd = 0
+      integer :: i = 0
+      integer :: k = 0
+      integer :: d1 = 0
+      logical :: there = .false.
+
+      if (time%step > 1) then
+        call reply ('@error channel_routing = "hourly" splits a daily step''s channel routing into hours; ' // &
+                    "this project runs " // itoa(time%step) // " steps a day (time.sim)")
+        error stop 2
+      end if
+      allocate (exch_hr_out(exch_hours,sp_ob%chandeg), source = 0.)
+      allocate (hr_uh(exch_hours,sp_ob%objs), source = -1.)
+      allocate (rain_shr(exch_hours,max(1, db_mx%pcpfiles)), source = 1. / exch_hours)
+
+      inquire (file="rain_hours.cli", exist=there)
+      if (.not. there) return
+      open (newunit=u, file="rain_hours.cli", action="read", status="old", iostat=ios)
+      if (ios == 0) read (u, '(a)', iostat=ios) line
+      if (ios == 0) read (u, '(a)', iostat=ios) line
+      if (ios /= 0) call fail ("rain_hours.cli needs a title line, then the path of its data file")
+      close (u)
+      rain_path = adjustl(line)
+      open (newunit=u, file=trim(rain_path), access="stream", form="unformatted", action="read",     &
+            status="old", iostat=ios)
+      if (ios /= 0) call fail ("can't read the hourly rain rain_hours.cli names, " // trim(rain_path))
+      read (u, iostat=ios) magic, rain_yr, rain_jd, nd, rain_gages
+      if (ios /= 0 .or. magic /= "SWXRAINHOURS-1") call fail (trim(rain_path) // " isn't hourly rain " //  &
+                                                             "swatplus_bmi.rain_hours wrote")
+      if (rain_gages < 1 .or. nd < 1) call fail (trim(rain_path) // " holds no rain")
+      allocate (names(rain_gages))
+      read (u, iostat=ios) names
+      if (ios /= 0) call fail (trim(rain_path) // " ends early")
+      inquire (u, pos=rain_pos)
+      !! the last value is there
+      read (u, pos=rain_pos + 4_int64 * exch_hours * rain_gages * int(nd, int64) - 4, iostat=ios) magic(1:4)
+      if (ios /= 0) call fail (trim(rain_path) // " ends early")
+      close (u)
+
+      !! every day of the run
+      d1 = 366
+      if (Mod(time%yrc_end,4) /= 0 .or. (Mod(time%yrc_end,100) == 0 .and. Mod(time%yrc_end,400) /= 0)) d1 = 365
+      if (time%day_end > 0) d1 = min(d1, time%day_end)
+      if (days_from(rain_yr, rain_jd, time%yrc_start, max(1, time%day_start)) < 0 .or.               &
+          days_from(rain_yr, rain_jd, time%yrc_end, d1) >= nd)                                       &
+        call fail (trim(rain_path) // " doesn't cover the run: it starts on day " // itoa(rain_jd) //    &
+                   " of " // itoa(rain_yr) // " and has " // itoa(nd) // " days")
+
+      !! every rain gage of the project
+      allocate (rain_col(db_mx%pcpfiles), source = 0)
+      do i = 1, db_mx%pcpfiles
+        gname = adjustl(pcp(i)%filename)
+        do k = 1, rain_gages
+          if (names(k) == gname) then
+            rain_col(i) = k
+            exit
+          end if
+        end do
+        if (rain_col(i) == 0) call fail (trim(rain_path) // " has no gage " // trim(gname) // " (pcp.cli)")
+      end do
+
+      return
+
+      contains
+
+      subroutine fail (msg)
+      character(len=*), intent(in) :: msg
+      if (u /= 0) close (u, iostat=ios)                   !! first: Windows can't replace a file still open
+      call reply ("@error " // msg)
+      error stop 2
+      end subroutine fail
+
+      end subroutine open_hours
+
+!!    --------------------------------------------------------------------
+      integer function days_from (yr1, jd1, yr2, jd2)
+
+!!    days from day jd1 of year yr1 to day jd2 of year yr2
+
+      integer, intent(in) :: yr1, jd1, yr2, jd2
+
+      days_from = before(yr2) - before(yr1) + jd2 - jd1
+
+      contains
+
+      integer function before (yr)                        !! days before a year
+      integer, intent(in) :: yr
+      before = 365 * (yr - 1) + (yr - 1) / 4 - (yr - 1) / 100 + (yr - 1) / 400
+      end function before
+
+      end function days_from
+
+!!    --------------------------------------------------------------------
+      subroutine read_rain_hours
+
+!!    the day's rain by hour, as a share of the day's, for each rain gage; even over the day
+!!    where the file has none for it
+
+      use time_module
+
+      real, dimension(:,:), allocatable, save :: day_rain
+      integer :: u = 0
+      integer :: ios = 0
+      integer :: i = 0
+      real :: tot = 0.
+
+      if (rain_path == "") return
+      if (.not. allocated(day_rain)) allocate (day_rain(exch_hours,rain_gages))
+      open (newunit=u, file=trim(rain_path), access="stream", form="unformatted", action="read",     &
+            status="old", iostat=ios)
+      if (ios == 0) read (u, pos=rain_pos + 4_int64 * exch_hours * rain_gages *                      &
+                          int(days_from(rain_yr, rain_jd, time%yrc, time%day), int64), iostat=ios) day_rain
+      if (ios /= 0) then
+        close (u, iostat=ios)
+        call reply ("@error can't read the hourly rain for day " // itoa(time%day) // " of " //      &
+                    itoa(time%yrc) // " from " // trim(rain_path))
+        error stop 2
+      end if
+      close (u)
+      do i = 1, size(rain_col)
+        tot = sum (day_rain(:,rain_col(i)))
+        if (tot > 1.e-6) then                             !! false for a NaN
+          rain_shr(:,i) = day_rain(:,rain_col(i)) / tot
+        else
+          rain_shr(:,i) = 1. / exch_hours
+        end if
+      end do
+
+      return
+      end subroutine read_rain_hours
+
+!!    --------------------------------------------------------------------
+      subroutine runoff_hours (iob, shr)
+
+!!    the share of the day's surface runoff from an HRU or a routing unit that reaches its channel
+!!    in each hour: the day's rain by hour through SWAT+'s own unit hydrograph (unit_hyd: its base
+!!    0.5 + 0.6 tc + tb_adj hours, peak at 0.375 of it, triangular or gamma as codes.bsn's uhyd).
+!!    What the hydrograph would bring after midnight comes in the last hour, so the land's
+!!    water reaches the channel on the day SWAT+ delivers it.
+
+      use hydrograph_module, only : ob
+      use climate_module, only : wst
+      use basin_module, only : bsn_cc, bsn_prm
+      use hru_module, only : tconc
+      use ru_module, only : ru_tc
+
+      integer, intent(in) :: iob
+      real, dimension(exch_hours), intent(out) :: shr
+      integer, parameter :: n_sub = 20                    !! points an hour the gamma hydrograph is summed at
+      integer :: ig = 0
+      integer :: ih = 0
+      integer :: k = 0
+      real :: tc = 0.
+      real :: tb = 0.
+      real :: tp = 0.
+      real :: t = 0.
+      real :: q = 0.
+      real :: tot = 0.
+      real :: part = 0.
+
+      shr = 1. / exch_hours
+      if (rain_path == "") return
+      ig = wst(ob(iob)%wst)%wco%pgage
+      if (ig < 1 .or. ig > size(rain_shr,2)) return       !! a simulated gage has no hours
+
+      if (hr_uh(1,iob) < 0.) then
+        if (ob(iob)%typ == "hru") tc = tconc(ob(iob)%num)
+        if (ob(iob)%typ == "ru") tc = ru_tc(ob(iob)%num)
+        tb = Min(48., Max(0.01, 0.5 + 0.6 * tc + bsn_prm%tb_adj))
+        tp = 0.375 * tb
+        if (bsn_cc%uhyd == 1) then
+          hr_uh(:,iob) = 0.
+          tot = 0.
+          do k = 1, 10 * exch_hours * n_sub
+            t = (k - 0.5) / n_sub
+            q = (t / tp) ** bsn_prm%uhalpha * exp((1. - t / tp) * bsn_prm%uhalpha)
+            tot = tot + q
+            ih = (k - 1) / n_sub + 1
+            if (ih <= exch_hours) hr_uh(ih,iob) = hr_uh(ih,iob) + q
+          end do
+          if (tot > 0.) then
+            hr_uh(:,iob) = hr_uh(:,iob) / tot
+          else
+            hr_uh(1,iob) = 1.                             !! so short that no point falls in it
+          end if
+        else
+          do ih = 1, exch_hours
+            hr_uh(ih,iob) = tri(real(ih)) - tri(real(ih - 1))
+          end do
+        end if
+      end if
+
+      shr = 0.
+      do ih = 1, exch_hours
+        if (rain_shr(ih,ig) <= 0.) cycle
+        part = 0.
+        do k = ih, exch_hours
+          shr(k) = shr(k) + rain_shr(ih,ig) * hr_uh(k-ih+1,iob)
+          part = part + hr_uh(k-ih+1,iob)
+        end do
+        shr(exch_hours) = shr(exch_hours) + rain_shr(ih,ig) * Max(0., 1. - part)
+      end do
+
+      return
+
+      contains
+
+      real function tri (h)                               !! the triangular hydrograph's share by hour h
+      real, intent(in) :: h
+      if (h <= tp) then
+        tri = h * h / (tp * tb)
+      else if (h < tb) then
+        tri = 1. - (tb - h) ** 2 / (tb * (tb - tp))
+      else
+        tri = 1.
+      end if
+      end function tri
+
+      end subroutine runoff_hours
+
+!!    --------------------------------------------------------------------
+      subroutine exch_hours_in (iob, flo)
+
+!!    called in sd_channel_control3 once the channel's inflow for the day is known (flo, m3) and
+!!    before it is routed: the share of it that comes in each hour (exch_hr_in). Water from a
+!!    channel upstream comes in the hours it left there, surface runoff in the hours
+!!    runoff_hours gives, and all the rest evenly: lateral and tile flow, an aquifer's, a
+!!    reservoir's, a point source's, a transfer, a groundwater gain. Rain on the channel and
+!!    flood plain losses (sd_channel_sediment3) change the day's inflow in proportion, as SWAT+
+!!    changes its own sub-daily inflow.
+
+      use hydrograph_module, only : ob
+
+      integer, intent(in) :: iob
+      real, intent(in) :: flo
+      integer :: in = 0
+      integer :: ifrom = 0
+      real, dimension(exch_hours) :: shr
+      real :: v = 0.
+      real :: tot = 0.
+
+      exch_hr_in = 0.
+      do in = 1, ob(iob)%rcv_tot
+        ifrom = ob(iob)%obj_in(in)
+        select case (ob(ifrom)%typ)
+        case ("chandeg")
+          v = ob(iob)%frac_in(in) * ob(ifrom)%hd(ob(iob)%ihtyp_in(in))%flo
+          tot = sum (exch_hr_out(:,ob(ifrom)%num))
+          if (v > 0. .and. tot > 0.) exch_hr_in = exch_hr_in + v * (exch_hr_out(:,ob(ifrom)%num) / tot)
+        case ("hru", "ru")
+          if (ob(iob)%htyp_in(in) /= "tot" .and. ob(iob)%htyp_in(in) /= "sur") cycle
+          v = ob(iob)%frac_in(in) * ob(ifrom)%hd(3)%flo
+          if (v > 0.) then
+            call runoff_hours (ifrom, shr)
+            exch_hr_in = exch_hr_in + v * shr
+          end if
+        end select
+      end do
+      tot = sum (exch_hr_in)
+      if (flo > tot) exch_hr_in = exch_hr_in + (flo - tot) / exch_hours
+      tot = sum (exch_hr_in)
+      if (tot > 0.) then
+        exch_hr_in = exch_hr_in / tot
+      else
+        exch_hr_in = 1. / exch_hours
+      end if
+
+      return
+      end subroutine exch_hours_in
+
+!!    --------------------------------------------------------------------
+      subroutine exch_hours_out (ich)
+
+!!    called in sd_channel_control3 after everything taken from the routed outflow (the water
+!!    allocation, exch_channel): the hours' outflow takes the same share, so it adds up to the
+!!    day's
+
+      use hydrograph_module, only : ht2
+
+      integer, intent(in) :: ich
+      real :: tot = 0.
+
+      if (.not. exch_cha_hours) return
+      tot = sum (exch_hr_out(:,ich))
+      if (tot > 0.) then
+        exch_hr_out(:,ich) = exch_hr_out(:,ich) * (Max(0., ht2%flo) / tot)
+      else
+        exch_hr_out(:,ich) = Max(0., ht2%flo) / exch_hours
+      end if
+
+      return
+      end subroutine exch_hours_out
+
+!!    --------------------------------------------------------------------
+      subroutine exch_hours_pass (iob, ich)
+
+!!    called in command for a channel of no length, which SWAT+ doesn't route: its outflow is its
+!!    inflow, hour by hour
+
+      use hydrograph_module, only : ob
+
+      integer, intent(in) :: iob
+      integer, intent(in) :: ich
+
+      if (.not. exch_cha_hours) return
+      call exch_hours_in (iob, ob(iob)%hin%flo)
+      exch_hr_out(:,ich) = exch_hr_in * Max(0., ob(iob)%hin%flo)
+
+      return
+      end subroutine exch_hours_pass
 
 !!    --------------------------------------------------------------------
       subroutine exch_start
@@ -596,6 +956,7 @@
         call reply ("@error exchange mode does not run with soft or hard calibration")
         error stop 2
       end if
+      if (exch_cha_hours) call open_hours
 
       !! days in the simulation, counted the way time_control counts them
       days_total = 0
@@ -894,6 +1255,7 @@
       integer :: k = 0
 
       if (.not. exch_on) return
+      if (exch_cha_hours) call read_rain_hours
 
       do i = 1, size(rec_flo)
         irec = ob(sp_ob1%recall + i - 1)%num
@@ -2453,6 +2815,7 @@
       write (u) size(chd_day), chd_day
       write (u) size(cn_set), cn_set, cn_on, cn_day, pe_day
       write (u) size(chw_set), chw_set, chw_on, chp_set, chp_on, chw_day, chp_day, chm_wdr, chs_wdr
+      write (u) exch_cha_hours
       call save_units (u, run_dir)
       call swx_state_save (u)
       write (u) state_magic
@@ -2576,7 +2939,7 @@
       end if
       read (u, iostat=ios) magic, digest, load_day
       close (u)
-      if (ios /= 0 .or. (magic /= state_magic .and. magic /= state_magic_15 .and. magic /= state_magic_14 .and. magic /= state_magic_13 .and. magic /= state_magic_12 .and.     &
+      if (ios /= 0 .or. (magic /= state_magic .and. magic /= state_magic_16 .and. magic /= state_magic_15 .and. magic /= state_magic_14 .and. magic /= state_magic_13 .and. magic /= state_magic_12 .and.     &
           magic /= state_magic_11 .and.                                                                            &
           magic /= state_magic_10 .and. magic /= state_magic_9 .and.                                                &
           magic /= state_magic_8 .and. magic /= state_magic_7 .and. magic /= state_magic_6)) then
@@ -2749,7 +3112,7 @@
       character(len=16) :: digest = ""
       integer :: n = 0
       integer :: k = 0
-      logical :: s_held, s_msk, s_land                    !! the run settings the state was saved with
+      logical :: s_held, s_msk, s_land, s_hours           !! the run settings the state was saved with
       character(len=400) :: diff
 
       read (u) magic, digest, days_done, paused_line
@@ -2814,7 +3177,7 @@
         end if
         read (u) hly_held, s_held, sat_day, nt_day
       end if
-      if (magic == state_magic .or. magic == state_magic_15 .or. magic == state_magic_14 .or. magic == state_magic_13 .or.       &
+      if (magic == state_magic .or. magic == state_magic_16 .or. magic == state_magic_15 .or. magic == state_magic_14 .or. magic == state_magic_13 .or.       &
           magic == state_magic_12 .or. magic == state_magic_11) then
         read (u) s_msk
       else
@@ -2852,7 +3215,7 @@
         error stop 7
       end if
       read (u) chm_flo, chm_on, chm_day, chm_wait, rcm_flo, rcm_on
-      if (magic == state_magic .or. magic == state_magic_15 .or. magic == state_magic_14 .or. magic == state_magic_13 .or.       &
+      if (magic == state_magic .or. magic == state_magic_16 .or. magic == state_magic_15 .or. magic == state_magic_14 .or. magic == state_magic_13 .or.       &
           magic == state_magic_12) then
         read (u) n
         if (n /= size(chf_frc)) then
@@ -2864,7 +3227,7 @@
         !! saved by 0.20 or before, when no share of the outflow could be taken: none is set or taken
         chf_frc = 0.; chf_on = .false.; chf_day = 0.; chm_take = 0.
       end if
-      if (magic == state_magic .or. magic == state_magic_15 .or. magic == state_magic_14 .or. magic == state_magic_13) then
+      if (magic == state_magic .or. magic == state_magic_16 .or. magic == state_magic_15 .or. magic == state_magic_14 .or. magic == state_magic_13) then
         read (u) n, k
         if (n /= n_rcf .or. k /= size(rcf_flo,2)) then
           call reply ("@error the saved state has a different number of point sources")
@@ -2884,7 +3247,7 @@
         !! and before a channel's sediment budget was kept: nothing taken the day saved
         chs_seep = 0.; chs_take = 0.; chs_bud = 0.
       end if
-      if (magic == state_magic .or. magic == state_magic_15 .or. magic == state_magic_14) then
+      if (magic == state_magic .or. magic == state_magic_16 .or. magic == state_magic_15 .or. magic == state_magic_14) then
         read (u) s_land
       else
         !! saved by 0.22 or before: the channels took rain and evaporation as SWAT+ does
@@ -2905,7 +3268,7 @@
                     ": its folder's settings.toml has to say what it was run with (SWATPLUS_FIXES.md)")
         error stop 7
       end if
-      if (magic == state_magic .or. magic == state_magic_15 .or. magic == state_magic_14) then
+      if (magic == state_magic .or. magic == state_magic_16 .or. magic == state_magic_15 .or. magic == state_magic_14) then
         read (u) n
         if (n /= size(chd_day)) then
           call reply ("@error the saved state has a different number of channels")
@@ -2916,7 +3279,7 @@
         !! saved by 0.22 or before, before the water allocation's diversion was read: none taken the day saved
         chd_day = 0.
       end if
-      if (magic == state_magic .or. magic == state_magic_15) then
+      if (magic == state_magic .or. magic == state_magic_16 .or. magic == state_magic_15) then
         read (u) n
         if (n /= size(cn_set)) then
           call reply ("@error the saved state has a different number of HRUs")
@@ -2929,7 +3292,7 @@
         cn_set = 0.; cn_on = .false.; cn_day = ieee_value (0., ieee_quiet_nan)
         pe_day = ieee_value (0., ieee_quiet_nan)
       end if
-      if (magic == state_magic) then
+      if (magic == state_magic .or. magic == state_magic_16) then
         read (u) n
         if (n /= size(chw_set)) then
           call reply ("@error the saved state has a different number of channels")
@@ -2940,6 +3303,15 @@
         !! saved by 0.27 or before, before a withdrawal could be set: none is set or taken
         chw_set = 0.; chw_on = .false.; chp_set = 0.; chp_on = .false.
         chw_day = 0.; chp_day = 0.; chm_wdr = 0.; chs_wdr = 0.
+      end if
+      s_hours = .false.                                   !! saved by 0.30 or before: daily
+      if (magic == state_magic) read (u) s_hours
+      if (s_hours .neqv. exch_cha_hours) then
+        call reply ("@error the saved state was run with other settings; channel_routing " //       &
+            trim(merge("hourly", "daily ", s_hours)) // ", this run " //                             &
+            trim(merge("hourly", "daily ", exch_cha_hours)) //                                      &
+            ": its folder's settings.toml has to say what it was run with (SWATPLUS_FIXES.md)")
+        error stop 7
       end if
       call read_units (u)
 

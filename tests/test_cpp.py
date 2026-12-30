@@ -11,6 +11,7 @@ or on Windows, where the C++ wrapper doesn't run yet, these are skipped.
 
 from __future__ import annotations
 
+import datetime as dt
 import os
 import re
 import shutil
@@ -25,10 +26,11 @@ import numpy as np
 import pytest
 
 from conftest import (EXCHANGE, ROOT, STOCK, ames_light, differences, fresh, made, missing, need, project, refdata, run_stock)
-from swatplus_bmi import SwatPlusBmi
+from swatplus_bmi import SwatPlusBmi, rain_hours
 from swatplus_bmi.bmi import GRID_ORDER
 from swatplus_bmi.exchange import PROTOCOL, UDUNITS, ExchangeError
 from swatplus_bmi.settings import SETTINGS
+from test_channel_routing import GAGE, chain, rain_in
 from test_setting import add_point_source
 
 CPP = ROOT / "cpp"
@@ -249,6 +251,21 @@ def test_settings_reach_swat_the_same_way(built):
     script = f"update\nget {QOUT}\n" * 400 + "finalize\n"
     land, stock = (both(built, "Osu_1hru", script, f"surface-{v}", channel_surface=v)[0] for v in ("land", "swat"))
     assert land != stock
+
+
+def test_channels_routed_in_hours_are_the_same(built):
+    """channel_routing = "hourly", with the project's hourly rain: the three channels' flows every day, and the files."""
+    def edit(run):
+        chain()(run)
+        rain_hours.write(run, dt.date(2010, 1, 1), [GAGE], rain_in(15, 16, 17))
+
+    script = f"update\nget {QOUT}\n" * 400 + "runtoend\n"
+    got = {}
+    for v in ("hourly", "daily"):
+        got[v], a, b = both(built, "Osu_1hru", script, f"hours-{v}", daily=True, years=(2010, 2011), edit=edit,
+                            channel_routing=v)
+        assert (a / "success.fin").exists() and differences(a, b) == []
+    assert got["hourly"] != got["daily"]
 
 
 def test_tables_and_protocol_are_the_python_wrappers():
