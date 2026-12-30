@@ -681,6 +681,7 @@
 
       subroutine fail (msg)
       character(len=*), intent(in) :: msg
+      if (u /= 0) close (u, iostat=ios)                   !! first: Windows can't replace a file still open
       call reply ("@error " // msg)
       error stop 2
       end subroutine fail
@@ -726,6 +727,7 @@
       if (ios == 0) read (u, pos=rain_pos + 4_int64 * exch_hours * rain_gages *                      &
                           int(days_from(rain_yr, rain_jd, time%yrc, time%day), int64), iostat=ios) day_rain
       if (ios /= 0) then
+        close (u, iostat=ios)
         call reply ("@error can't read the hourly rain for day " // itoa(time%day) // " of " //      &
                     itoa(time%yrc) // " from " // trim(rain_path))
         error stop 2
