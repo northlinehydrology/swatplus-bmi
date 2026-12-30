@@ -100,7 +100,7 @@ def config(dest: str, edit, hours=None, **opts: str) -> str:
     p = osu(dest, edit, hours)
     opts = {"channel_surface": "land"} | opts
     toml = p.parent / f"{dest}.toml"
-    toml.write_text(f"project = '{p}'\n" + "".join(f'{k} = "{v}"\n' for k, v in opts.items()))
+    toml.write_text(f"project = '{p}'\n" + "".join(f"{k} = '{v}'\n" for k, v in opts.items()))
     return str(toml)
 
 
